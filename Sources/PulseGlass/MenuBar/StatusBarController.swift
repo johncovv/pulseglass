@@ -99,8 +99,8 @@ struct BarLabel: View {
         let alert = MetricSummary.alertLevel(in: store)
         HStack(spacing: 9) {
             ForEach(MetricSummary.clampMenuBar(prefs.menuBarMetrics)) { item in
-                HStack(spacing: 3) {
-                    Image(systemName: MetricSummary.barSymbol(item, in: store)).imageScale(.small)
+                HStack(spacing: 4) {
+                    Image(systemName: MetricSummary.barSymbol(item, in: store)).font(.system(size: 14, weight: .medium))
                     Text(MetricSummary.barValue(item, in: store, unit: prefs.temperatureUnit)).monospacedDigit()
                 }
             }
