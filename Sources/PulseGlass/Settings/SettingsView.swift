@@ -9,7 +9,6 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("Menu bar", systemImage: "menubar.rectangle") { MenuBarSettings() }
-            Tab("Coleta", systemImage: "timer") { IntervalSettings() }
             Tab("Geral", systemImage: "gearshape") { GeneralSettings() }
         }
         .frame(width: 480, height: 400)
@@ -52,26 +51,6 @@ struct MenuBarSettings: View {
                 }
             }
             Button("Restaurar padrão (CPU e Memória)") { prefs.menuBarMetrics = MetricSummary.defaultMenuBar }
-        }
-        .formStyle(.grouped)
-    }
-}
-
-struct IntervalSettings: View {
-    @Environment(Preferences.self) private var prefs
-    var body: some View {
-        @Bindable var prefs = prefs
-        Form {
-            Section(footer: Text("Com um painel aberto tudo atualiza a cada 1 s (bateria a cada 10 s).")) {
-                ForEach(Metric.allCases) { m in
-                    Stepper(value: Binding(get: { prefs.intervals.interval(for: m, fast: false) },
-                                           set: { prefs.intervals.seconds[m] = $0 }),
-                            in: 1...120) {
-                        HStack { Text(m.title); Spacer(); Text("\(prefs.intervals.interval(for: m, fast: false)) s").monospacedDigit() }
-                    }
-                }
-            }
-            Button("Restaurar padrões") { prefs.intervals = .default }
         }
         .formStyle(.grouped)
     }

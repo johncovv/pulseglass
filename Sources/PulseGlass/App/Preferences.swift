@@ -5,7 +5,6 @@ import PulseCore
 @MainActor @Observable
 final class Preferences {
     var menuBarMetrics: [BarItem] { didSet { save(menuBarMetrics, "menuBarMetrics") } }
-    var intervals: Intervals { didSet { save(intervals, "intervals") } }
     var temperatureUnit: TemperatureUnit { didSet { save(temperatureUnit, "temperatureUnit") } }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -13,7 +12,6 @@ final class Preferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         menuBarMetrics = MetricSummary.clampMenuBar(Self.load("menuBarMetrics", defaults) ?? MetricSummary.defaultMenuBar)
-        intervals = Self.load("intervals", defaults) ?? .default
         temperatureUnit = Self.load("temperatureUnit", defaults) ?? .celsius
     }
 

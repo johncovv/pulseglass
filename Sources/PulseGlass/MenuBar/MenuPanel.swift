@@ -90,10 +90,7 @@ struct TemperatureModule: View {
     var body: some View {
         let s = store.sensors
         Module(title: "Temperaturas", symbol: "thermometer.medium") {
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                GridRow { chip("CPU", s?.groups[.cpu]); chip("GPU", s?.groups[.gpu]) }
-                GridRow { chip("SoC", s?.groups[.soc]); chip("SSD", s?.groups[.ssd]) }
-            }
+            ForEach([SensorGroup.cpu, .gpu, .soc, .ssd], id: \.self) { group in row(group, s?.groups[group]) }
             if s == nil || !(s?.fans.isEmpty ?? true) {
                 Label((s?.fans ?? []).isEmpty ? "—" : s!.fans.map { "\(Int($0.rpm))" }.joined(separator: " · ") + " rpm", systemImage: "fan")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -101,22 +98,19 @@ struct TemperatureModule: View {
         }
     }
 
-    private func chip(_ title: String, _ temp: GroupTemperature?) -> some View {
+    /// Nome, temperatura média e barra de 20–100 °C; a cor só muda quando o máximo do grupo esquenta.
+    private func row(_ group: SensorGroup, _ temp: GroupTemperature?) -> some View {
         let level = temp.map { Thresholds.temperature($0.maximum) } ?? .normal
-        return VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(temp.map { Format.temperature($0.average, unit: prefs.temperatureUnit) } ?? "—")
-                .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(level.color(default: .primary))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(level.color(default: .orange).opacity(0.12), in: .rect(cornerRadius: 8))
+        return BarRow(label: group == .soc ? "SoC" : group.title,
+                      value: temp.map { Format.temperature($0.average, unit: prefs.temperatureUnit) } ?? "—",
+                      fraction: temp.map { ($0.average - 20) / 80 } ?? 0,
+                      color: level.color(default: .orange))
     }
 }
 
 struct BatteryModule: View {
     @Environment(MetricsStore.self) private var store
+    @Environment(Preferences.self) private var prefs
     var body: some View {
         let b = store.battery
         Module(title: "Bateria", symbol: MetricSummary.symbol(for: .battery, in: store)) {
@@ -125,20 +119,17 @@ struct BatteryModule: View {
                 Text(b.map { $0.isCharging ? "carregando" : $0.isPluggedIn ? "na tomada" : $0.minutesRemaining.map(Format.minutes) ?? "bateria" } ?? "")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            HStack {
-                Text("Ciclos").foregroundStyle(.secondary)
-                Spacer()
-                Text(b.map { "\($0.cycleCount)" } ?? "—").monospacedDigit()
+            InfoRow(label: "Ciclos", value: b.map { "\($0.cycleCount)" } ?? "—")
+            Group {
+                InfoRow(label: "Saúde", value: b.map { "\(Int(($0.health * 100).rounded()))%" } ?? "—",
+                        level: b.map { Thresholds.health($0.health) } ?? .normal)
+                InfoRow(label: "Consumo", value: b?.systemWatts.map { String(format: "%.1f W", $0) } ?? "—")
+                if let w = b?.adapterWatts { InfoRow(label: "Carregador", value: "\(w) W") }
+                if let t = store.sensors?.groups[.battery] {
+                    InfoRow(label: "Temperatura", value: Format.temperature(t.maximum, unit: prefs.temperatureUnit),
+                            level: Thresholds.temperature(t.maximum))
+                }
             }
-            .font(.caption)
-            HStack {
-                Text("Saúde").foregroundStyle(.secondary)
-                Text(b.map { "\(Int(($0.health * 100).rounded()))%" } ?? "—")
-                    .foregroundStyle((b.map { Thresholds.health($0.health) } ?? .normal).color(default: .primary))
-                Spacer()
-                Text(b?.systemWatts.map { String(format: "%.1f W", $0) } ?? "")
-            }
-            .font(.caption).monospacedDigit()
         }
     }
 }
@@ -226,6 +217,20 @@ struct Bar: View {
             }
         }
         .frame(height: 5)
+    }
+}
+
+struct InfoRow: View {
+    var label: String
+    var value: String
+    var level: Level = .normal
+    var body: some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit().foregroundStyle(level.color(default: .primary))
+        }
+        .font(.caption)
     }
 }
 
