@@ -59,72 +59,69 @@ public enum MetricSummary {
         metrics.isEmpty ? [.cpu] : Array(metrics.prefix(2))
     }
 
-    /// Linhas do submenu de detalhes de cada métrica.
-    public static func details(for metric: Metric, in s: MetricsStore, unit: TemperatureUnit) -> [DetailRow] {
+    /// Seções do menu: poucas linhas, valores relacionados agrupados na mesma linha.
+    public static func menuSections(in s: MetricsStore, unit: TemperatureUnit) -> [MenuSection] {
         func t(_ c: Double) -> String { Format.temperature(c, unit: unit) }
-        func watts(_ w: Double) -> String { String(format: "%.1f W", w) }
-        var rows: [DetailRow] = []
-        switch metric {
-        case .cpu:
-            guard let c = s.cpu else { break }
-            rows.append(DetailRow(title: "Uso total", value: Format.percent(c.total), level: Thresholds.usage(c.total)))
-            rows += c.clusters.map { DetailRow(title: "Núcleos \($0.name)", value: Format.percent($0.usage), level: Thresholds.usage($0.usage)) }
-            if let g = s.sensors?.groups[.cpu] {
-                rows.append(DetailRow(title: "Temperatura", value: "\(t(g.average)) · máx \(t(g.maximum))", level: Thresholds.temperature(g.maximum)))
-            }
-        case .gpu:
-            guard let g = s.gpu else { break }
-            rows.append(DetailRow(title: "Uso", value: Format.percent(g.utilization), level: Thresholds.usage(g.utilization)))
-            if let temp = s.sensors?.groups[.gpu] {
-                rows.append(DetailRow(title: "Temperatura", value: "\(t(temp.average)) · máx \(t(temp.maximum))", level: Thresholds.temperature(temp.maximum)))
-            }
-        case .memory:
-            guard let m = s.memory else { break }
+        func rate(_ v: Double) -> String { Format.rate(v) + "B/s" }
+
+        var processor: [DetailRow] = []
+        if let c = s.cpu {
+            processor = c.clusters.map { DetailRow(title: "Núcleos \($0.name)", value: Format.percent($0.usage), level: Thresholds.usage($0.usage)) }
+        }
+
+        var memory: [DetailRow] = []
+        if let m = s.memory {
             let pressure = ["normal", "alta", "crítica"][Thresholds.pressure(m.pressure).rawValue]
-            rows = [
+            memory = [
                 DetailRow(title: "Em uso", value: "\(Format.bytes(Int64(m.used))) de \(Format.bytes(Int64(m.total)))"),
-                DetailRow(title: "Pressão", value: pressure, level: Thresholds.pressure(m.pressure)),
-                DetailRow(title: "Apps", value: Format.bytes(Int64(m.app))),
-                DetailRow(title: "Wired", value: Format.bytes(Int64(m.wired))),
-                DetailRow(title: "Comprimida", value: Format.bytes(Int64(m.compressed))),
-                DetailRow(title: "Swap", value: Format.bytes(Int64(m.swapUsed)), level: m.swapUsed > 4 << 30 ? .warning : .normal),
-            ]
-        case .sensors:
-            guard let sensors = s.sensors else { break }
-            rows = SensorGroup.allCases.compactMap { g in
-                sensors.groups[g].map { DetailRow(title: g.title, value: "\(t($0.average)) · máx \(t($0.maximum))", level: Thresholds.temperature($0.maximum)) }
-            }
-            rows += sensors.fans.enumerated().map { DetailRow(title: "Ventoinha \($0.offset + 1)", value: "\(Int($0.element.rpm)) rpm") }
-        case .battery:
-            guard let b = s.battery else { break }
-            let state = b.isCharging ? "Carregando" : b.isPluggedIn ? "Na tomada" : b.minutesRemaining.map { "\(Format.minutes($0)) restantes" } ?? "Na bateria"
-            rows = [
-                DetailRow(title: "Carga", value: "\(b.percent)%"),
-                DetailRow(title: "Estado", value: state),
-                DetailRow(title: "Ciclos", value: "\(b.cycleCount) de \(b.designCycleCount)"),
-                DetailRow(title: "Saúde", value: Format.percent(b.health), level: Thresholds.health(b.health)),
-            ]
-            if let w = b.systemWatts { rows.append(DetailRow(title: "Consumo do sistema", value: watts(w))) }
-            if let w = b.adapterWatts { rows.append(DetailRow(title: "Carregador", value: "\(w) W")) }
-            if let g = s.sensors?.groups[.battery] { rows.append(DetailRow(title: "Temperatura", value: t(g.maximum), level: Thresholds.temperature(g.maximum))) }
-        case .disk:
-            guard let d = s.disk else { break }
-            rows = [
-                DetailRow(title: "Leitura", value: Format.rate(d.readPerSecond) + "B/s"),
-                DetailRow(title: "Escrita", value: Format.rate(d.writePerSecond) + "B/s"),
-                DetailRow(title: "Livre", value: "\(Format.bytes(d.freeBytes)) de \(Format.bytes(d.totalBytes))"),
-            ]
-        case .network:
-            guard let n = s.network else { break }
-            rows = [
-                DetailRow(title: "Download", value: Format.rate(n.downPerSecond) + "B/s"),
-                DetailRow(title: "Upload", value: Format.rate(n.upPerSecond) + "B/s"),
-                DetailRow(title: "Baixado na sessão", value: Format.bytes(Int64(n.sessionDown))),
-                DetailRow(title: "Enviado na sessão", value: Format.bytes(Int64(n.sessionUp))),
+                DetailRow(title: "Pressão · swap", value: "\(pressure) · \(Format.bytes(Int64(m.swapUsed)))",
+                          level: max(Thresholds.pressure(m.pressure), m.swapUsed > 4 << 30 ? .warning : .normal)),
             ]
         }
-        return rows.isEmpty ? [DetailRow(title: "Coletando…", value: "")] : rows
+
+        var temperatures: [DetailRow] = []
+        if let sensors = s.sensors {
+            for pair in [[SensorGroup.cpu, .gpu], [.soc, .ssd], [.battery]] {
+                let present = pair.compactMap { g in sensors.groups[g].map { (g, $0) } }
+                guard !present.isEmpty else { continue }
+                temperatures.append(DetailRow(title: present.map { $0.0 == .soc ? "SoC" : $0.0.title }.joined(separator: " · "),
+                                              value: present.map { t($0.1.average) }.joined(separator: " · "),
+                                              level: present.map { Thresholds.temperature($0.1.maximum) }.max() ?? .normal))
+            }
+            if !sensors.fans.isEmpty {
+                temperatures.append(DetailRow(title: "Ventoinhas", value: sensors.fans.map { "\(Int($0.rpm))" }.joined(separator: " · ") + " rpm"))
+            }
+        }
+
+        var battery: [DetailRow] = []
+        if let b = s.battery {
+            let state = b.isCharging ? "carregando" : b.isPluggedIn ? "na tomada" : b.minutesRemaining.map { "\(Format.minutes($0)) restantes" } ?? "na bateria"
+            battery = [
+                DetailRow(title: "Carga", value: "\(b.percent)% · \(state)"),
+                DetailRow(title: "Ciclos", value: "\(b.cycleCount) de \(b.designCycleCount) · saúde \(Int((b.health * 100).rounded()))%",
+                          level: Thresholds.health(b.health)),
+            ]
+            let power = [b.systemWatts.map { String(format: "%.1f W", $0) }, b.adapterWatts.map { "carregador \($0) W" }].compactMap { $0 }
+            if !power.isEmpty { battery.append(DetailRow(title: "Consumo", value: power.joined(separator: " · "))) }
+        }
+
+        var io: [DetailRow] = []
+        if let d = s.disk { io.append(DetailRow(title: "Disco", value: "R \(rate(d.readPerSecond)) · W \(rate(d.writePerSecond))")) }
+        if let n = s.network { io.append(DetailRow(title: "Rede", value: "↓ \(rate(n.downPerSecond)) · ↑ \(rate(n.upPerSecond))")) }
+        if let d = s.disk, d.totalBytes > 0 {
+            io.append(DetailRow(title: "Espaço livre", value: "\(Format.bytes(d.freeBytes)) de \(Format.bytes(d.totalBytes))"))
+        }
+
+        let placeholder = [DetailRow(title: "Coletando…", value: "")]
+        return [("Processador", processor), ("Memória", memory), ("Temperaturas", temperatures), ("Bateria", battery), ("Disco e rede", io)]
+            .map { MenuSection(title: $0.0, rows: $0.1.isEmpty ? placeholder : $0.1) }
     }
+}
+
+public struct MenuSection: Sendable, Equatable {
+    public var title: String
+    public var rows: [DetailRow]
+    public init(title: String, rows: [DetailRow]) { self.title = title; self.rows = rows }
 }
 
 public struct DetailRow: Sendable, Equatable {

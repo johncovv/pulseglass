@@ -35,30 +35,47 @@ struct MenuBarSummaryTests {
 }
 
 @MainActor
-struct MetricDetailRowsTests {
-    @Test func batteryRows() {
+struct MenuSectionsTests {
+    func store() -> MetricsStore {
         let s = MetricsStore()
         var snap = Snapshot()
+        snap.cpu = CPUReading(total: 0.04, clusters: [.init(name: "Performance", usage: 0.05), .init(name: "Super", usage: 0.01)], cores: [0.04])
+        snap.memory = MemoryReading(total: 48 << 30, app: 20 << 30, wired: 4 << 30, compressed: 6 << 30, swapUsed: 0, pressure: .normal)
+        snap.sensors = SensorReading(groups: [.cpu: GroupTemperature(average: 37, maximum: 38), .gpu: GroupTemperature(average: 36.6, maximum: 90),
+                                              .soc: GroupTemperature(average: 37, maximum: 38)],
+                                     fans: [FanReading(rpm: 0, minRPM: 0, maxRPM: 7826), FanReading(rpm: 2312, minRPM: 0, maxRPM: 7826)])
         snap.battery = BatteryReading(percent: 80, isCharging: false, isPluggedIn: true, cycleCount: 6, designCycleCount: 1000,
-                                      health: 0.95, minutesRemaining: nil, systemWatts: 5.4, batteryWatts: nil, adapterWatts: 60)
+                                      health: 1.019, minutesRemaining: nil, systemWatts: 4.6, batteryWatts: nil, adapterWatts: 60)
         s.apply(snap)
-        let rows = MetricSummary.details(for: .battery, in: s, unit: .celsius)
-        #expect(rows.contains(DetailRow(title: "Ciclos", value: "6 de 1000")))
-        #expect(rows.contains(DetailRow(title: "Saúde", value: "95%")))
-        #expect(rows.contains(DetailRow(title: "Estado", value: "Na tomada")))
-        #expect(rows.contains(DetailRow(title: "Carregador", value: "60 W")))
+        return s
     }
-    @Test func sensorRowsHaveGroupsAndFans() {
-        let s = MetricsStore()
-        var snap = Snapshot()
-        snap.sensors = SensorReading(groups: [.cpu: GroupTemperature(average: 50, maximum: 88)],
-                                     fans: [FanReading(rpm: 2312, minRPM: 0, maxRPM: 7826)])
-        s.apply(snap)
-        let rows = MetricSummary.details(for: .sensors, in: s, unit: .celsius)
-        #expect(rows.first == DetailRow(title: "CPU", value: "50° · máx 88°", level: .critical))
-        #expect(rows.last == DetailRow(title: "Ventoinha 1", value: "2312 rpm"))
+    func section(_ title: String) -> MenuSection? {
+        MetricSummary.menuSections(in: store(), unit: .celsius).first { $0.title == title }
     }
-    @Test func emptyStoreGivesPlaceholder() {
-        #expect(MetricSummary.details(for: .gpu, in: MetricsStore(), unit: .celsius) == [DetailRow(title: "Coletando…", value: "")])
+
+    @Test func sectionOrder() {
+        #expect(MetricSummary.menuSections(in: store(), unit: .celsius).map(\.title)
+                == ["Processador", "Memória", "Temperaturas", "Bateria", "Disco e rede"])
+    }
+    @Test func processorListsClusters() {
+        #expect(section("Processador")?.rows == [DetailRow(title: "Núcleos Performance", value: "5%"),
+                                                  DetailRow(title: "Núcleos Super", value: "1%")])
+    }
+    @Test func temperaturesArePairedAndUseWorstLevel() {
+        let rows = section("Temperaturas")?.rows ?? []
+        #expect(rows.first == DetailRow(title: "CPU · GPU", value: "37° · 37°", level: .critical))
+        #expect(rows.contains(DetailRow(title: "SoC", value: "37°")))       // SSD ausente: só o que existe
+        #expect(rows.last == DetailRow(title: "Ventoinhas", value: "0 · 2312 rpm"))
+    }
+    @Test func batteryShowsRealHealth() {
+        #expect(section("Bateria")?.rows == [
+            DetailRow(title: "Carga", value: "80% · na tomada"),
+            DetailRow(title: "Ciclos", value: "6 de 1000 · saúde 102%"),
+            DetailRow(title: "Consumo", value: "4.6 W · carregador 60 W"),
+        ])
+    }
+    @Test func missingDataShowsCollecting() {
+        let rows = MetricSummary.menuSections(in: MetricsStore(), unit: .celsius).first { $0.title == "Bateria" }?.rows
+        #expect(rows == [DetailRow(title: "Coletando…", value: "")])
     }
 }

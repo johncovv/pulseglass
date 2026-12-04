@@ -122,11 +122,11 @@ public struct DiskReading: Sendable, Equatable {
 public struct NetworkReading: Sendable, Equatable {
     public var downPerSecond: Double
     public var upPerSecond: Double
-    public var sessionDown: UInt64
-    public var sessionUp: UInt64
-    public init(downPerSecond: Double, upPerSecond: Double, sessionDown: UInt64, sessionUp: UInt64) {
+    public var totalDown: UInt64
+    public var totalUp: UInt64
+    public init(downPerSecond: Double, upPerSecond: Double, totalDown: UInt64, totalUp: UInt64) {
         self.downPerSecond = downPerSecond; self.upPerSecond = upPerSecond
-        self.sessionDown = sessionDown; self.sessionUp = sessionUp
+        self.totalDown = totalDown; self.totalUp = totalUp
     }
 }
 
