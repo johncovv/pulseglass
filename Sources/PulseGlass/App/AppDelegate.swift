@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Observation
 import PulseCore
 
@@ -25,6 +26,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeIntervals()
         engine.start()
         if CommandLine.arguments.contains("--settings") { actions.openSettings() }
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            snapshot(to: CommandLine.arguments[i + 1])
+        }
+    }
+
+    /// Dev: coleta por alguns segundos, desenha o painel do menu em PNG e sai (verificação visual sem tela).
+    private func snapshot(to path: String) {
+        engine.demand.set("snapshot", metrics: Set(Metric.allCases), fast: true)
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            for scheme in [ColorScheme.dark, .light] {
+                let view = MenuPanel().environment(engine.store).environment(preferences)
+                    .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.93))
+                    .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-\(scheme == .dark ? "dark" : "light").png")))
+                }
+            }
+            NSApp.terminate(nil)
+        }
     }
 
     private func observeIntervals() {
