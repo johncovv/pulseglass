@@ -7,9 +7,9 @@ final class SettingsWindowController {
     private let window: NSWindow
 
     init(engine: Engine, preferences: Preferences, actions: AppActions) {
-        let host = NSHostingController(rootView: SettingsView().environment(preferences).environment(actions))
+        let host = NSHostingController(rootView: SettingsView().environment(engine.store).environment(preferences).environment(actions))
         window = NSWindow(contentViewController: host)
-        window.title = "Ajustes do PulseGlass"
+        window.title = "PulseGlass"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.center()
