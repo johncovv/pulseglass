@@ -100,7 +100,12 @@ struct BarLabel: View {
         HStack(spacing: 9) {
             ForEach(MetricSummary.clampMenuBar(prefs.menuBarMetrics)) { item in
                 HStack(spacing: 4) {
-                    Image(systemName: MetricSummary.barSymbol(item, in: store)).font(.system(size: 14, weight: .medium))
+                    if item == .memory {
+                        UsageRingIcon(fraction: store.memory?.fraction ?? 0,
+                                      level: store.memory.map { Thresholds.pressure($0.pressure) } ?? .normal)
+                    } else {
+                        Image(systemName: MetricSummary.barSymbol(item, in: store)).font(.system(size: 14, weight: .medium))
+                    }
                     Text(MetricSummary.barValue(item, in: store, unit: prefs.temperatureUnit)).monospacedDigit()
                 }
             }
@@ -110,5 +115,24 @@ struct BarLabel: View {
         .fixedSize()
         .padding(.horizontal, 6)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { onWidth($0) }
+    }
+}
+
+/// Ícone de memória da barra (o mesmo do plugin antigo do SwiftBar): anel que enche com o uso,
+/// arredondado a 5%; laranja/vermelho quando a pressão sai do normal.
+struct UsageRingIcon: View {
+    var fraction: Double
+    var level: Level
+
+    var body: some View {
+        let stepped = (min(max(fraction, 0), 1) * 20).rounded() / 20
+        ZStack {
+            Circle().stroke(.primary.opacity(0.3), lineWidth: 2)
+            Circle()
+                .trim(from: 0, to: stepped)
+                .stroke(level.color(default: .primary), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 13, height: 13)
     }
 }
