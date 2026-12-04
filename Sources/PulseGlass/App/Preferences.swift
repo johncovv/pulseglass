@@ -12,7 +12,7 @@ final class Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        menuBarMetrics = Self.load("menuBarMetrics", defaults) ?? [.cpu, .memory, .sensors, .battery]
+        menuBarMetrics = MetricSummary.clampMenuBar(Self.load("menuBarMetrics", defaults) ?? [.cpu, .sensors])
         intervals = Self.load("intervals", defaults) ?? .default
         temperatureUnit = Self.load("temperatureUnit", defaults) ?? .celsius
     }

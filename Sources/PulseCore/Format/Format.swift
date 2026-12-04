@@ -2,7 +2,10 @@ import Foundation
 
 public enum TemperatureUnit: String, Codable, CaseIterable, Sendable { case celsius, fahrenheit }
 
-public enum Level: Sendable, Equatable { case normal, warning, critical }
+public enum Level: Int, Sendable, Comparable {
+    case normal, warning, critical
+    public static func < (a: Level, b: Level) -> Bool { a.rawValue < b.rawValue }
+}
 
 public enum Format {
     public static func percent(_ fraction: Double) -> String { "\(Int((min(max(fraction, 0), 1) * 100).rounded()))%" }

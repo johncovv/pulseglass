@@ -19,20 +19,21 @@ struct SettingsView: View {
 struct MenuBarSettings: View {
     @Environment(Preferences.self) private var prefs
     var body: some View {
-        @Bindable var prefs = prefs
         Form {
-            Section("Itens na menu bar (arraste para ordenar)") {
-                List {
-                    ForEach(prefs.menuBarMetrics) { m in Label(m.title, systemImage: "line.3.horizontal") }
-                        .onMove { prefs.menuBarMetrics.move(fromOffsets: $0, toOffset: $1) }
+            Section(footer: Text("O item fica laranja/vermelho quando temperatura ou pressão de memória passam do limite, mesmo que não estejam na barra.")) {
+                Picker("Primeira métrica", selection: Binding(
+                    get: { prefs.menuBarMetrics.first ?? .cpu },
+                    set: { first in prefs.menuBarMetrics = [first] + prefs.menuBarMetrics.dropFirst().filter { $0 != first } })) {
+                    ForEach(Metric.allCases) { Text($0.title).tag($0) }
                 }
-                .frame(minHeight: 120)
-            }
-            Section("Mostrar") {
-                ForEach(Metric.allCases) { m in
-                    Toggle(m.title, isOn: Binding(
-                        get: { prefs.menuBarMetrics.contains(m) },
-                        set: { $0 ? prefs.menuBarMetrics.append(m) : prefs.menuBarMetrics.removeAll { $0 == m } }))
+                Picker("Segunda métrica", selection: Binding<Metric?>(
+                    get: { prefs.menuBarMetrics.dropFirst().first },
+                    set: { second in
+                        let first = prefs.menuBarMetrics.first ?? .cpu
+                        prefs.menuBarMetrics = [first] + (second.map { $0 == first ? [] : [$0] } ?? [])
+                    })) {
+                    Text("Nenhuma").tag(Metric?.none)
+                    ForEach(Metric.allCases) { Text($0.title).tag(Metric?.some($0)) }
                 }
             }
         }

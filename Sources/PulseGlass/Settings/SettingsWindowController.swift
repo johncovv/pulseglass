@@ -12,7 +12,6 @@ final class SettingsWindowController {
         window.title = "Ajustes do PulseGlass"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
         window.center()
     }
 

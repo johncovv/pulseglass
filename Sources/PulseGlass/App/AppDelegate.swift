@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import PulseCore
 
-/// Ações globais expostas para popovers e ajustes.
+/// Ações globais expostas para o menu e os ajustes.
 @MainActor @Observable
 final class AppActions {
     @ObservationIgnored var openSettings: () -> Void = {}
