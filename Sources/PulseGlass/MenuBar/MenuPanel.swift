@@ -13,13 +13,13 @@ struct MenuPanel: View {
                 ring(.cpu, store.cpu?.total, .blue)
                 ring(.gpu, store.gpu?.utilization, .purple)
                 ring(.memory, store.memory?.fraction, .teal)
-                ring(.sensors, store.sensors?.headline.map { ($0 - 20) / 80 }, .orange)
+                ring(.sensors, store.sensors?.headline.map { ($0 - 20) / 80 }, .green)
             }
             ProcessorModule()
             MemoryModule()
             HStack(alignment: .top, spacing: 10) {
                 TemperatureModule()
-                BatteryModule()
+                if SystemInfo.hasBattery { BatteryModule() }
             }
             .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 10) {
@@ -92,8 +92,7 @@ struct TemperatureModule: View {
         Module(title: "Temperaturas", symbol: "thermometer.medium") {
             ForEach([SensorGroup.cpu, .gpu, .soc, .ssd], id: \.self) { group in row(group, s?.groups[group]) }
             if s == nil || !(s?.fans.isEmpty ?? true) {
-                Label((s?.fans ?? []).isEmpty ? "—" : s!.fans.map { "\(Int($0.rpm))" }.joined(separator: " · ") + " rpm", systemImage: "fan")
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                InfoRow(label: "Ventoinhas", value: s.flatMap { MetricSummary.fanSummary($0.fans) } ?? "—")
             }
         }
     }
@@ -104,7 +103,7 @@ struct TemperatureModule: View {
         return BarRow(label: group == .soc ? "SoC" : group.title,
                       value: temp.map { Format.temperature($0.average, unit: prefs.temperatureUnit) } ?? "—",
                       fraction: temp.map { ($0.average - 20) / 80 } ?? 0,
-                      color: level.color(default: .orange))
+                      color: level.color(default: .green))
     }
 }
 

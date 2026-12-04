@@ -68,4 +68,13 @@ public enum MetricSummary {
         let unique = metrics.filter { seen.insert($0).inserted }
         return unique.isEmpty ? defaultMenuBar : unique
     }
+
+    /// Velocidade das ventoinhas em % do máximo; "paradas" quando todas estão em 0 (Apple Silicon frio).
+    /// `nil` quando o Mac não tem ventoinha (ex.: MacBook Air).
+    nonisolated public static func fanSummary(_ fans: [FanReading]) -> String? {
+        guard !fans.isEmpty else { return nil }
+        if fans.allSatisfy({ $0.rpm < 1 }) { return "paradas" }
+        guard fans.allSatisfy({ $0.maxRPM > 0 }) else { return "—" }
+        return fans.map { Format.percent($0.rpm / $0.maxRPM) }.joined(separator: " · ")
+    }
 }

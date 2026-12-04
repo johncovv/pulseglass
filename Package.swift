@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PulseGlass",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v14)],
     targets: [
         .target(name: "PulseCore", linkerSettings: [.linkedFramework("IOKit")]),
         .executableTarget(name: "PulseGlass", dependencies: ["PulseCore"]),

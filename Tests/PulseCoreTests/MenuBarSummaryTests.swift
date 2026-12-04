@@ -49,3 +49,17 @@ struct MenuBarSummaryTests {
         #expect(MetricSummary.defaultMenuBar == [.cpu, .memory])
     }
 }
+
+struct FanSummaryTests {
+    @Test func percentOfMaxSpeed() {
+        let fans = [FanReading(rpm: 2318, minRPM: 2317, maxRPM: 7826), FanReading(rpm: 2498, minRPM: 2317, maxRPM: 7826)]
+        #expect(MetricSummary.fanSummary(fans) == "30% · 32%")
+    }
+    @Test func stoppedFans() {
+        #expect(MetricSummary.fanSummary([FanReading(rpm: 0, minRPM: 2317, maxRPM: 7826)]) == "paradas")
+    }
+    @Test func noFansOrUnknownMax() {
+        #expect(MetricSummary.fanSummary([]) == nil)
+        #expect(MetricSummary.fanSummary([FanReading(rpm: 1000, minRPM: 0, maxRPM: 0)]) == "—")
+    }
+}

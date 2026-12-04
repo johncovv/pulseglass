@@ -45,7 +45,7 @@ struct MenuBarItemsSection: View {
 
     var body: some View {
         let active = prefs.menuBarMetrics
-        let inactive = BarItem.allCases.filter { !active.contains($0) }
+        let inactive = BarItem.allCases.filter { !active.contains($0) && (SystemInfo.hasBattery || $0.metric != .battery) }
         Section {
             ForEach(active) { item in row(item, on: true) }
                 .onMove { prefs.menuBarMetrics.move(fromOffsets: $0, toOffset: $1) }
