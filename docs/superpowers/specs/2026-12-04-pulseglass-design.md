@@ -189,3 +189,16 @@ Uma janela SwiftUI com abas:
   manualmente (`workflow_dispatch`), por falta de créditos de Actions.
 - `docs/wiki/` com: Visão geral, Instalação/Build, Arquitetura, Sensores
   (como ajustar a tabela de chaves), Performance.
+
+## 8. Revisão (2026-12-04, após teste com o usuário)
+
+- **Widgets removidos.** WidgetKit não atualiza em segundos (o sistema decide quando redesenhar, com
+  intervalos de minutos), e janelas próprias imitando widget foram rejeitadas pelo usuário. O app
+  fica só com menu bar + popovers. Removidos: §4 "Widgets próprios", `WidgetConfig`/`WidgetPlacement`
+  e a aba Widgets dos Ajustes.
+- **Visual "Siri" (iOS/macOS 27).** Popovers sempre escuros (independente do tema do sistema), cartões em
+  vidro escurecido (`glassEffect(.regular.tint(.black…))`) para não pegar a cor do conteúdo atrás,
+  e um contorno luminoso multicolorido (laranja → rosa → roxo → azul → ciano) no cartão principal,
+  girando devagar só enquanto o popover está aberto.
+- Desvios já aplicados na implementação: sem fallback IOHID (SMC funciona no M5 Pro), consumo do
+  sistema via `PowerTelemetryData.SystemLoad`, painel de detalhe como `NSPopover`.

@@ -27,6 +27,7 @@ struct MetricDetailView: View {
         }
         .padding(16)
         .frame(width: 320)
+        .environment(\.colorScheme, .dark)
     }
 
     @ViewBuilder private var content: some View {
@@ -59,7 +60,7 @@ struct CPUDetail: View {
     @Environment(MetricsStore.self) private var store
     @Environment(Preferences.self) private var prefs
     var body: some View {
-        GlassCard {
+        GlassCard(glow: true) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .bottom) {
                     BigValue(value: store.cpu.map { Format.percent($0.total) } ?? "—", caption: "uso total",
@@ -96,7 +97,7 @@ struct GPUDetail: View {
     @Environment(MetricsStore.self) private var store
     @Environment(Preferences.self) private var prefs
     var body: some View {
-        GlassCard {
+        GlassCard(glow: true) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .bottom) {
                     BigValue(value: store.gpu.map { Format.percent($0.utilization) } ?? "—", caption: "uso",
@@ -117,7 +118,7 @@ struct MemoryDetail: View {
     @Environment(MetricsStore.self) private var store
     var body: some View {
         if let m = store.memory {
-            GlassCard {
+            GlassCard(glow: true) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .bottom) {
                         BigValue(value: Format.percent(m.fraction),
@@ -148,7 +149,7 @@ struct SensorsDetail: View {
     @Environment(Preferences.self) private var prefs
     var body: some View {
         if let s = store.sensors {
-            GlassCard {
+            GlassCard(glow: true) {
                 VStack(spacing: 6) {
                     ForEach(SensorGroup.allCases, id: \.self) { g in
                         if let t = s.groups[g] {
@@ -179,7 +180,7 @@ struct BatteryDetail: View {
     @Environment(Preferences.self) private var prefs
     var body: some View {
         if let b = store.battery {
-            GlassCard {
+            GlassCard(glow: true) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .bottom) {
                         BigValue(value: "\(b.percent)%",
@@ -208,7 +209,7 @@ struct BatteryDetail: View {
 struct DiskDetail: View {
     @Environment(MetricsStore.self) private var store
     var body: some View {
-        GlassCard {
+        GlassCard(glow: true) {
             VStack(spacing: 8) {
                 MetricRow(title: "Leitura", value: store.disk.map { Format.rate($0.readPerSecond) + "B/s" } ?? "—")
                 HistorySparkline(history: store.history(.diskRead), range: nil, tint: .blue).frame(height: 30)
@@ -230,7 +231,7 @@ struct DiskDetail: View {
 struct NetworkDetail: View {
     @Environment(MetricsStore.self) private var store
     var body: some View {
-        GlassCard {
+        GlassCard(glow: true) {
             VStack(spacing: 8) {
                 MetricRow(title: "Download", value: store.network.map { Format.rate($0.downPerSecond) + "B/s" } ?? "—")
                 HistorySparkline(history: store.history(.netDown), range: nil, tint: .blue).frame(height: 30)
@@ -253,11 +254,7 @@ struct PanelFooter: View {
     @Environment(AppActions.self) private var actions
     var body: some View {
         HStack {
-            Menu {
-                ForEach(WidgetSize.allCases, id: \.self) { s in Button(s.title) { actions.addWidget(s) } }
-            } label: { Label("Widget", systemImage: "plus.square.on.square") }
-                .menuStyle(.button).fixedSize()
-            Button(actions.isEditing ? "Concluir" : "Editar", systemImage: "hand.draw") { actions.toggleEditMode() }
+            Text("PulseGlass").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Spacer()
             Button("Ajustes", systemImage: "gearshape") { actions.openSettings() }.labelStyle(.iconOnly)
             Button("Sair", systemImage: "power") { actions.quit() }.labelStyle(.iconOnly)

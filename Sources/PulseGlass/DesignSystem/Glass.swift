@@ -10,15 +10,48 @@ extension Level {
     }
 }
 
-/// Cartão Liquid Glass padrão do app.
+/// Paleta do brilho da Siri (iOS/macOS 27): laranja → rosa → roxo → azul → ciano.
+enum SiriPalette {
+    static let colors: [Color] = [
+        Color(red: 1.00, green: 0.55, blue: 0.20), Color(red: 1.00, green: 0.28, blue: 0.55),
+        Color(red: 0.62, green: 0.32, blue: 1.00), Color(red: 0.20, green: 0.50, blue: 1.00),
+        Color(red: 0.25, green: 0.85, blue: 1.00), Color(red: 1.00, green: 0.55, blue: 0.20),
+    ]
+}
+
+/// Cartão em vidro escuro: o tint preto impede que o vidro assuma a cor do que está atrás.
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 22
+    var glow = false
     @ViewBuilder var content: Content
     var body: some View {
         content
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            .glassEffect(.regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: cornerRadius))
+            .overlay { if glow { SiriGlow(cornerRadius: cornerRadius) } }
+    }
+}
+
+/// Contorno luminoso multicolorido que gira devagar (só roda enquanto está na tela).
+struct SiriGlow: View {
+    var cornerRadius: CGFloat
+    @State private var angle = 0.0
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        let gradient = Rectangle()
+            .fill(AngularGradient(colors: SiriPalette.colors, center: .center))
+            .scaleEffect(2)
+            .rotationEffect(.degrees(angle))
+        ZStack {
+            gradient.mask(shape.stroke(lineWidth: 10)).blur(radius: 14)
+            gradient.mask(shape.stroke(lineWidth: 4)).blur(radius: 4)
+            gradient.mask(shape.strokeBorder(lineWidth: 1.5))
+        }
+        .blendMode(.plusLighter)
+        .allowsHitTesting(false)
+        .onAppear { withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { angle = 360 } }
     }
 }
 

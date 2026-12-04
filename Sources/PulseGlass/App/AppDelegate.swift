@@ -2,13 +2,10 @@ import AppKit
 import Observation
 import PulseCore
 
-/// Ações globais expostas para popovers, widgets e ajustes.
+/// Ações globais expostas para popovers e ajustes.
 @MainActor @Observable
 final class AppActions {
-    var isEditing = false
     @ObservationIgnored var openSettings: () -> Void = {}
-    @ObservationIgnored var addWidget: (WidgetSize) -> Void = { _ in }
-    func toggleEditMode() { isEditing.toggle() }
     func quit() { NSApp.terminate(nil) }
 }
 
@@ -18,18 +15,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let preferences = Preferences()
     let actions = AppActions()
     private var statusBar: StatusBarController?
-    private var widgets: WidgetManager?
     private var settings: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         engine.intervals = preferences.intervals
         statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions)
-        widgets = WidgetManager(engine: engine, preferences: preferences, actions: actions)
         settings = SettingsWindowController(engine: engine, preferences: preferences, actions: actions)
         actions.openSettings = { [weak self] in self?.settings?.show() }
-        actions.addWidget = { [weak self] size in self?.widgets?.add(size: size) }
         observeIntervals()
         engine.start()
+        if CommandLine.arguments.contains("--settings") { actions.openSettings() }
     }
 
     private func observeIntervals() {

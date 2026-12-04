@@ -26,28 +26,3 @@ struct FormatTests {
         #expect(Thresholds.pressure(.critical) == .critical)
     }
 }
-
-struct WidgetPlacementTests {
-    let main = (id: UInt32(1), frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
-    let side = (id: UInt32(2), frame: CGRect(x: 1000, y: 0, width: 500, height: 400))
-    let size = CGSize(width: 100, height: 100)
-
-    @Test func roundTripsOnSameScreen() {
-        let rel = WidgetPlacement.relative(origin: CGPoint(x: 1225, y: 150), size: size, screen: side.frame)
-        let origin = WidgetPlacement.origin(relative: rel, size: size, screenID: 2, screens: [main, side])
-        #expect(origin == CGPoint(x: 1225, y: 150))
-    }
-    @Test func missingScreenFallsBackToFirst() {
-        let origin = WidgetPlacement.origin(relative: CGPoint(x: 1, y: 0), size: size, screenID: 9, screens: [main])
-        #expect(origin == CGPoint(x: 900, y: 0))
-    }
-    @Test func relativeIsClamped() {
-        let rel = WidgetPlacement.relative(origin: CGPoint(x: -50, y: 5000), size: size, screen: main.frame)
-        #expect(rel == CGPoint(x: 0, y: 1))
-    }
-    @Test func configRoundTripsAsJSON() throws {
-        let c = WidgetConfig(size: .medium, layer: .floating, metrics: [.cpu, .sensors])
-        let data = try JSONEncoder().encode([c])
-        #expect(try JSONDecoder().decode([WidgetConfig].self, from: data) == [c])
-    }
-}

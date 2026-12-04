@@ -63,6 +63,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         item.button?.action = #selector(toggle)
         item.button?.imagePosition = .imageLeading
         popover.behavior = .transient
+        popover.appearance = NSAppearance(named: .darkAqua)   // sempre escuro, como a Siri
         popover.delegate = self
         popover.contentViewController = NSHostingController(
             rootView: MetricDetailView(metric: metric)

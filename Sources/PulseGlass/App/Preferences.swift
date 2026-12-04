@@ -7,7 +7,6 @@ final class Preferences {
     var menuBarMetrics: [Metric] { didSet { save(menuBarMetrics, "menuBarMetrics") } }
     var intervals: Intervals { didSet { save(intervals, "intervals") } }
     var temperatureUnit: TemperatureUnit { didSet { save(temperatureUnit, "temperatureUnit") } }
-    var widgets: [WidgetConfig] { didSet { save(widgets, "widgets") } }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -16,7 +15,6 @@ final class Preferences {
         menuBarMetrics = Self.load("menuBarMetrics", defaults) ?? [.cpu, .memory, .sensors, .battery]
         intervals = Self.load("intervals", defaults) ?? .default
         temperatureUnit = Self.load("temperatureUnit", defaults) ?? .celsius
-        widgets = Self.load("widgets", defaults) ?? []
     }
 
     private func save<T: Encodable>(_ value: T, _ key: String) {
