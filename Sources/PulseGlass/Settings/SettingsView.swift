@@ -19,23 +19,39 @@ struct SettingsView: View {
 struct MenuBarSettings: View {
     @Environment(Preferences.self) private var prefs
     var body: some View {
+        @Bindable var prefs = prefs
         Form {
-            Section(footer: Text("O item fica laranja/vermelho quando temperatura ou pressão de memória passam do limite, mesmo que não estejam na barra.")) {
-                Picker("Primeira métrica", selection: Binding(
-                    get: { prefs.menuBarMetrics.first ?? .cpu },
-                    set: { first in prefs.menuBarMetrics = [first] + prefs.menuBarMetrics.dropFirst().filter { $0 != first } })) {
-                    ForEach(Metric.allCases) { Text($0.title).tag($0) }
+            Section(header: Text("Na menu bar (arraste para ordenar)"),
+                    footer: Text("O item fica laranja/vermelho quando temperatura ou pressão de memória passam do limite, mesmo que não estejam na barra.")) {
+                List {
+                    ForEach(prefs.menuBarMetrics) { metric in
+                        HStack {
+                            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                            Text(metric.title)
+                            Spacer()
+                            Button("Remover", systemImage: "minus.circle.fill") {
+                                prefs.menuBarMetrics.removeAll { $0 == metric }
+                            }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.red)
+                            .disabled(prefs.menuBarMetrics.count == 1)
+                        }
+                    }
+                    .onMove { prefs.menuBarMetrics.move(fromOffsets: $0, toOffset: $1) }
                 }
-                Picker("Segunda métrica", selection: Binding<Metric?>(
-                    get: { prefs.menuBarMetrics.dropFirst().first },
-                    set: { second in
-                        let first = prefs.menuBarMetrics.first ?? .cpu
-                        prefs.menuBarMetrics = [first] + (second.map { $0 == first ? [] : [$0] } ?? [])
-                    })) {
-                    Text("Nenhuma").tag(Metric?.none)
-                    ForEach(Metric.allCases) { Text($0.title).tag(Metric?.some($0)) }
+                .frame(minHeight: 150)
+            }
+            let available = BarItem.allCases.filter { !prefs.menuBarMetrics.contains($0) }
+            if !available.isEmpty {
+                Section("Adicionar") {
+                    ForEach(available) { metric in
+                        Button { prefs.menuBarMetrics.append(metric) } label: {
+                            Label(metric.title, systemImage: "plus.circle.fill")
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
             }
+            Button("Restaurar padrão (CPU e Memória)") { prefs.menuBarMetrics = MetricSummary.defaultMenuBar }
         }
         .formStyle(.grouped)
     }

@@ -44,11 +44,13 @@ struct MenuPanel: View {
 // MARK: Módulos
 
 struct ProcessorModule: View {
+    /// Mesmas linhas antes dos dados chegarem, para a altura do painel não mudar.
+    static let placeholder = CPUTopology.layout().map { CPUReading.Cluster(name: $0.name, usage: 0) }
     @Environment(MetricsStore.self) private var store
     var body: some View {
         Module(title: "Processador", symbol: "cpu", trailing: store.cpu.map { Format.percent($0.total) }) {
             Sparkline(values: store.history(.cpu).values, color: .blue).frame(height: 34)
-            ForEach(store.cpu?.clusters ?? [], id: \.name) { cluster in
+            ForEach(store.cpu?.clusters ?? Self.placeholder, id: \.name) { cluster in
                 BarRow(label: cluster.name, value: Format.percent(cluster.usage), fraction: cluster.usage,
                        color: Thresholds.usage(cluster.usage).color(default: .blue))
             }
@@ -92,8 +94,8 @@ struct TemperatureModule: View {
                 GridRow { chip("CPU", s?.groups[.cpu]); chip("GPU", s?.groups[.gpu]) }
                 GridRow { chip("SoC", s?.groups[.soc]); chip("SSD", s?.groups[.ssd]) }
             }
-            if let fans = s?.fans, !fans.isEmpty {
-                Label(fans.map { "\(Int($0.rpm))" }.joined(separator: " · ") + " rpm", systemImage: "fan")
+            if s == nil || !(s?.fans.isEmpty ?? true) {
+                Label((s?.fans ?? []).isEmpty ? "—" : s!.fans.map { "\(Int($0.rpm))" }.joined(separator: " · ") + " rpm", systemImage: "fan")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
         }
@@ -123,8 +125,12 @@ struct BatteryModule: View {
                 Text(b.map { $0.isCharging ? "carregando" : $0.isPluggedIn ? "na tomada" : $0.minutesRemaining.map(Format.minutes) ?? "bateria" } ?? "")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            BarRow(label: "Ciclos", value: b.map { "\($0.cycleCount)/\($0.designCycleCount)" } ?? "—",
-                   fraction: b.map { Double($0.cycleCount) / Double(max($0.designCycleCount, 1)) } ?? 0, color: .green)
+            HStack {
+                Text("Ciclos").foregroundStyle(.secondary)
+                Spacer()
+                Text(b.map { "\($0.cycleCount)" } ?? "—").monospacedDigit()
+            }
+            .font(.caption)
             HStack {
                 Text("Saúde").foregroundStyle(.secondary)
                 Text(b.map { "\(Int(($0.health * 100).rounded()))%" } ?? "—")

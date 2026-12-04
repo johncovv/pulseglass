@@ -9,7 +9,7 @@ public enum MetricSummary {
         case .gpu: s.gpu.map { Format.percent($0.utilization) } ?? "—"
         case .memory: s.memory.map { Format.percent($0.fraction) } ?? "—"
         case .sensors: s.sensors?.headline.map { Format.temperature($0, unit: unit) } ?? "—"
-        case .battery: s.battery.map { "\($0.percent)% ↻\($0.cycleCount)" } ?? "—"
+        case .battery: s.battery.map { "\($0.percent)%" } ?? "—"
         case .network: s.network.map { "↓\(Format.rate($0.downPerSecond)) ↑\(Format.rate($0.upPerSecond))" } ?? "—"
         case .disk: s.disk.map { "R \(Format.rate($0.readPerSecond)) W \(Format.rate($0.writePerSecond))" } ?? "—"
         }
@@ -41,9 +41,14 @@ public enum MetricSummary {
         }
     }
 
-    /// Texto do item único da menu bar: valores das métricas escolhidas separados por " · ".
-    public static func menuBarTitle(_ metrics: [Metric], in s: MetricsStore, unit: TemperatureUnit) -> String {
-        metrics.map { value(for: $0, in: s, unit: unit) }.joined(separator: " · ")
+    /// Valor curto de um item da menu bar.
+    public static func barValue(_ item: BarItem, in s: MetricsStore, unit: TemperatureUnit) -> String {
+        item == .cycles ? s.battery.map { "\($0.cycleCount)" } ?? "—" : value(for: item.metric, in: s, unit: unit)
+    }
+
+    /// SF Symbol de um item da menu bar.
+    public static func barSymbol(_ item: BarItem, in s: MetricsStore) -> String {
+        item == .cycles ? "arrow.trianglehead.2.clockwise.rotate.90" : symbol(for: item.metric, in: s)
     }
 
     /// Métricas vigiadas para alerta mesmo quando não aparecem na barra.
@@ -54,8 +59,13 @@ public enum MetricSummary {
         [level(for: .sensors, in: s), level(for: .memory, in: s)].max() ?? .normal
     }
 
-    /// A barra mostra 1 ou 2 métricas.
-    public static func clampMenuBar(_ metrics: [Metric]) -> [Metric] {
-        metrics.isEmpty ? [.cpu] : Array(metrics.prefix(2))
+    /// Métricas padrão da barra.
+    public static let defaultMenuBar: [BarItem] = [.cpu, .memory]
+
+    /// Lista da barra sem repetições; vazia volta ao padrão.
+    public static func clampMenuBar(_ metrics: [BarItem]) -> [BarItem] {
+        var seen = Set<BarItem>()
+        let unique = metrics.filter { seen.insert($0).inserted }
+        return unique.isEmpty ? defaultMenuBar : unique
     }
 }

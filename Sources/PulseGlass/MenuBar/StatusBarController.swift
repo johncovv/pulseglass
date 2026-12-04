@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import PulseCore
 
-/// Item único da menu bar (1–2 métricas). O clique abre um NSMenu nativo (fundo do sistema)
+/// Item único da menu bar (ícone + valor de cada item escolhido). O clique abre um NSMenu nativo (fundo do sistema)
 /// cujo conteúdo é o `MenuPanel` em SwiftUI, atualizado ao vivo enquanto está aberto.
 @MainActor
 final class StatusBarController: NSObject, NSMenuDelegate {
@@ -18,30 +18,33 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         self.engine = engine; self.preferences = preferences; self.actions = actions
         super.init()
         item.autosaveName = "pulseglass.main"
-        let image = NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: "PulseGlass")
-        image?.isTemplate = true
-        item.button?.image = image
-        item.button?.imagePosition = .imageLeading
+        installLabel()
         buildMenu()
         item.menu = menu
-        renderTitle()
+        trackDemand()
     }
 
     // MARK: Barra
 
-    private func renderTitle() {
+    /// Rótulo em SwiftUI dentro do botão: os SF Symbols seguem o tema da menu bar sozinhos.
+    private func installLabel() {
         guard let button = item.button else { return }
+        let label = NSHostingView(rootView: BarLabel { [weak self] width in self?.item.length = width }
+            .environment(engine.store).environment(preferences))
+        label.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+        ])
+    }
+
+    private func trackDemand() {
         withObservationTracking {
-            let metrics = MetricSummary.clampMenuBar(preferences.menuBarMetrics)
-            engine.demand.set("bar", metrics: Set(metrics).union(MetricSummary.watched))
-            let text = MetricSummary.menuBarTitle(metrics, in: engine.store, unit: preferences.temperatureUnit)
-            button.attributedTitle = NSAttributedString(string: " " + text, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 0, weight: .regular),
-                .foregroundColor: MetricSummary.alertLevel(in: engine.store).nsColor,
-                .baselineOffset: 0.5,
-            ])
+            let items = MetricSummary.clampMenuBar(preferences.menuBarMetrics)
+            engine.demand.set("bar", metrics: Set(items.map(\.metric)).union(MetricSummary.watched))
         } onChange: { [weak self] in
-            Task { @MainActor in self?.renderTitle() }
+            Task { @MainActor in self?.trackDemand() }
         }
     }
 
@@ -62,10 +65,20 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Sair do PulseGlass", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
+    /// Chamado antes de o menu calcular o próprio layout: é aqui que o tamanho do painel precisa estar certo.
+    func menuNeedsUpdate(_ menu: NSMenu) { resizePanel() }
+
+    private func resizePanel() {
+        guard let panel else { return }
+        panel.layoutSubtreeIfNeeded()
+        let size = panel.fittingSize
+        if panel.frame.size != size { panel.frame.size = size }
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         engine.demand.set("menu", metrics: Set(Metric.allCases), fast: true)
-        if let panel { panel.frame.size = panel.fittingSize }
+        resizePanel()
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -76,8 +89,26 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func openSettings() { actions.openSettings() }
 }
 
-extension Level {
-    var nsColor: NSColor {
-        switch self { case .normal: .labelColor; case .warning: .systemOrange; case .critical: .systemRed }
+/// Conteúdo da menu bar: ícone + valor por item; cor de alerta quando temperatura/memória passam do limite.
+struct BarLabel: View {
+    var onWidth: (CGFloat) -> Void
+    @Environment(MetricsStore.self) private var store
+    @Environment(Preferences.self) private var prefs
+
+    var body: some View {
+        let alert = MetricSummary.alertLevel(in: store)
+        HStack(spacing: 9) {
+            ForEach(MetricSummary.clampMenuBar(prefs.menuBarMetrics)) { item in
+                HStack(spacing: 3) {
+                    Image(systemName: MetricSummary.barSymbol(item, in: store)).imageScale(.small)
+                    Text(MetricSummary.barValue(item, in: store, unit: prefs.temperatureUnit)).monospacedDigit()
+                }
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(alert == .normal ? AnyShapeStyle(.primary) : AnyShapeStyle(alert.color(default: .primary)))
+        .fixedSize()
+        .padding(.horizontal, 6)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { onWidth($0) }
     }
 }
