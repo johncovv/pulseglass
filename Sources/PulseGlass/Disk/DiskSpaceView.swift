@@ -63,11 +63,17 @@ struct DiskSpaceView: View {
         HStack(spacing: 0) {
             DiskSidebar().frame(width: 230)
             Group {
-                switch model.phase {
-                case .idle: DiskIdleView()
-                case .scanning: DiskScanningView()
-                case .ready:
-                    if model.section == .explore { DiskExploreView() } else { DiskOverviewView() }
+                switch model.section {
+                case .network: NetworkToolView()
+                case .trash: TrashToolView()
+                case .caches: CachesToolView()
+                case .overview, .explore:
+                    switch model.phase {
+                    case .idle: DiskIdleView()
+                    case .scanning: DiskScanningView()
+                    case .ready:
+                        if model.section == .explore { DiskExploreView() } else { DiskOverviewView() }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,6 +84,16 @@ struct DiskSpaceView: View {
         .overlay(alignment: .top) { OutcomeBanner().padding(.top, 10) }
         .sheet(item: $model.review) { _ in ReviewSheet().environment(model) }
         .environment(\.colorScheme, .dark)
+        .onChange(of: model.section, initial: true) { old, new in prepare(new, leaving: old) }
+    }
+
+    @Environment(TrashTool.self) private var trash
+    @Environment(CacheCleaner.self) private var caches
+
+    /// Cada ferramenta mede ao abrir e para de medir ao sair.
+    private func prepare(_ section: DiskSpaceModel.Section, leaving old: DiskSpaceModel.Section) {
+        if section == .trash { trash.refresh() }
+        if section == .caches { caches.scan() } else if old == .caches { caches.stopScan() }
     }
 }
 
@@ -86,15 +102,19 @@ struct DiskSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            header("DISCO")
             item("Visão geral", "chart.pie", selected: model.section == .overview) { model.section = .overview }
             item("Explorar", "circle.grid.2x2", selected: model.section == .explore, enabled: model.phase == .ready) { model.section = .explore }
+            header("FERRAMENTAS")
+            item("Teste de rede", "speedometer", selected: model.section == .network) { model.section = .network }
+            item("Lixo", "trash", selected: model.section == .trash) { model.section = .trash }
+            item("Limpar caches", "sparkles", selected: model.section == .caches) { model.section = .caches }
             if model.phase == .ready && (!model.recommendations.isEmpty || model.trashBytes > 0) {
-                Text("RECOMENDAÇÕES").font(.system(size: 11, weight: .semibold)).kerning(0.5).foregroundStyle(DiskStyle.tertiary)
-                    .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 4)
+                header("RECOMENDAÇÕES")
                 ForEach(model.recommendations) { rec in
                     recommendation(rec.title, rec.bytes) { model.review(rec.group) }
                 }
-                if model.trashBytes > 0 { recommendation("Lixo", model.trashBytes) { model.section = .overview } }
+                if model.trashBytes > 0 { recommendation("Lixo", model.trashBytes) { model.section = .trash } }
             }
             Spacer()
             Text("Mail, Mensagens, Safari e backups do iPhone só entram na conta com Acesso Total ao Disco (Ajustes do Sistema › Privacidade e Segurança).")
@@ -102,6 +122,11 @@ struct DiskSidebar: View {
                 .padding(12).glassCard(radius: 12)
         }
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 16)
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title).font(.system(size: 11, weight: .semibold)).kerning(0.5).foregroundStyle(DiskStyle.tertiary)
+            .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 4)
     }
 
     private func item(_ title: String, _ symbol: String, selected: Bool, enabled: Bool = true, action: @escaping () -> Void) -> some View {
@@ -179,10 +204,12 @@ struct DiskScanningView: View {
                     HStack {
                         Text("\(Format.disk(model.scannedBytes)) de ~\(Format.disk(model.volume.used))").monospacedDigit()
                         Spacer()
-                        Text(Format.percent(fraction)).foregroundStyle(DiskStyle.secondary).monospacedDigit()
+                        Text(Format.percent(model.scanStep.hasPrefix("Procurando") ? 0.9 + 0.1 * model.recommendationProgress : fraction * 0.9))
+                            .foregroundStyle(DiskStyle.secondary).monospacedDigit()
                     }
                     .font(.system(size: 13))
-                    ProgressView(value: fraction).progressViewStyle(GradientProgressStyle())
+                    ProgressView(value: model.home == nil && model.scanStep.hasPrefix("Procurando") ? 0.9 + 0.1 * model.recommendationProgress : fraction * 0.9)
+                        .progressViewStyle(GradientProgressStyle())
                     Text(model.scanStep).font(.system(size: 12)).foregroundStyle(DiskStyle.tertiary)
                 }
                 HStack(spacing: 12) {
@@ -215,7 +242,6 @@ struct GradientProgressStyle: ProgressViewStyle {
 
 struct DiskOverviewView: View {
     @Environment(DiskSpaceModel.self) private var model
-    @State private var confirmTrash = false
 
     var body: some View {
         ScrollView {
@@ -238,7 +264,7 @@ struct DiskOverviewView: View {
                     if model.trashBytes > 0 {
                         RecommendationCard(title: "Lixo", symbol: "trash", color: .gray, bytes: model.trashBytes,
                                            text: "\(model.trashItems) \(model.trashItems == 1 ? "item que já está" : "itens que já estão") no Lixo e ainda ocupam espaço.",
-                                           action: "Esvaziar…") { confirmTrash = true }
+                                           action: "Abrir Lixo…") { model.section = .trash }
                     }
                     ExploreCard()
                 }
@@ -246,12 +272,6 @@ struct DiskOverviewView: View {
             .padding(.horizontal, 28).padding(.bottom, 28).padding(.top, 6)
         }
         .scrollIndicators(.never)
-        .alert("Esvaziar o Lixo?", isPresented: $confirmTrash) {
-            Button("Cancelar", role: .cancel) {}
-            Button("Esvaziar", role: .destructive) { model.emptyTrash() }
-        } message: {
-            Text("\(model.trashItems) itens (\(Format.disk(model.trashBytes))) serão apagados de vez. Isso não pode ser desfeito.")
-        }
     }
 
     private var hero: some View {

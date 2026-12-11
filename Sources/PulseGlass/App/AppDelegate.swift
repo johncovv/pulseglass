@@ -8,10 +8,10 @@ import PulseCore
 final class AppActions {
     @ObservationIgnored var openSettings: () -> Void = {}
     @ObservationIgnored var closeMenu: () -> Void = {}
-    @ObservationIgnored var openDiskSpaceWindow: () -> Void = {}
-    func openDiskSpace() {
+    @ObservationIgnored var openToolsWindow: (DiskSpaceModel.Section) -> Void = { _ in }
+    func openTool(_ section: DiskSpaceModel.Section) {
         closeMenu()
-        openDiskSpaceWindow()
+        openToolsWindow(section)
     }
     func quit() { NSApp.terminate(nil) }
     func openActivityMonitor() {
@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, router: router)
         settings = SettingsWindowController(engine: engine, preferences: preferences, actions: actions)
         actions.openSettings = { [weak self] in self?.settings?.show() }
-        actions.openDiskSpaceWindow = { [weak self] in self?.diskSpace.show() }
+        actions.openToolsWindow = { [weak self] section in self?.diskSpace.show(section) }
         engine.start()
         if CommandLine.arguments.contains("--settings") { actions.openSettings() }
         if let i = CommandLine.arguments.firstIndex(of: "--disk-demo"), i + 2 < CommandLine.arguments.count {
@@ -47,9 +47,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Dev: abre a janela de disco num estado e grava os números das janelas para captura (nada é removido).
     private func diskDemo(state: String, output: String) {
-        diskSpace.show()
+        let tool: DiskSpaceModel.Section? = ["network": .network, "trash": .trash, "caches": .caches][state]
+        diskSpace.show(tool ?? .overview)
         Task {
             guard let model = diskSpace.model else { return }
+            if let tool {
+                if tool == .network { diskSpace.tools?.network.start() }
+                try? await Task.sleep(for: .seconds(tool == .network ? 9 : 4))
+                try? diskSpace.windowNumbers.map(String.init).joined(separator: " ").write(toFile: output, atomically: true, encoding: .utf8)
+                return
+            }
             if state != "idle" {
                 model.start()
                 if state == "scanning" { try? await Task.sleep(for: .seconds(6)) }
@@ -90,8 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.demand.set("snapshot", metrics: Set(Metric.allCases), fast: true)
         if let i = CommandLine.arguments.firstIndex(of: "--detail"), i + 1 < CommandLine.arguments.count {
             let name = CommandLine.arguments[i + 1]
-            router.go(ProcessDetail(rawValue: name).map(PanelRoute.process)
-                      ?? ["network": .network, "trash": .trash, "caches": .caches][name])
+            router.go(ProcessDetail(rawValue: name).map(PanelRoute.process))
         }
         Task {
             try? await Task.sleep(for: .seconds(5))

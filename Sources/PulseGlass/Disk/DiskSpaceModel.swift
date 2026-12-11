@@ -71,7 +71,9 @@ struct Recommendation: Identifiable {
 @MainActor @Observable
 final class DiskSpaceModel {
     enum Phase: Equatable { case idle, scanning, ready }
-    enum Section: Hashable { case overview, explore, recommendation(RemovalItem.Group) }
+    enum Section: Hashable { case overview, explore, network, trash, caches
+        var isTool: Bool { self == .network || self == .trash || self == .caches }
+    }
     enum Mode: Hashable { case navigate, select }
     enum How: Hashable { case trash, delete }
 
@@ -108,6 +110,11 @@ final class DiskSpaceModel {
     private(set) var scannedBytes: Int64 = 0
     private(set) var partial: [DiskNode] = []
     private(set) var scanStep = "Medindo pastas…"
+    /// Busca de recomendações: etapas concluídas de 5 (progresso real, por etapa).
+    private(set) var recommendationProgress: Double = 0
+    /// Remoção em andamento: itens já processados de quantos.
+    private(set) var removedCount = 0
+    private(set) var removalTotal = 0
     private(set) var home: DiskNode?
     private(set) var applications: DiskNode?
     private(set) var scannedAt: Date?
@@ -165,8 +172,10 @@ final class DiskSpaceModel {
             guard !Task.isCancelled, let self, let tree else { return }
             self.scanStep = "Procurando o que dá para liberar…"
             let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path })
+            self.recommendationProgress = 0
+            let step: @Sendable (Double) -> Void = { [weak self] value in Task { @MainActor in self?.recommendationProgress = value } }
             let search = Task.detached(priority: .userInitiated) {
-                Self.findRecommendations(home: home, applications: appsTree, running: running)
+                Self.findRecommendations(home: home, applications: appsTree, running: running, progress: step)
             }
             let recs = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
             guard !Task.isCancelled else { return }
@@ -227,7 +236,8 @@ final class DiskSpaceModel {
         var trashBytes: Int64
     }
 
-    nonisolated static func findRecommendations(home: URL, applications: DiskNode?, running: Set<String>) -> Found {
+    nonisolated static func findRecommendations(home: URL, applications: DiskNode?, running: Set<String>,
+                                                progress: @Sendable (Double) -> Void = { _ in }) -> Found {
         let now = Date()
         var recs: [Recommendation] = []
         let dateFormat = Date.FormatStyle(date: .abbreviated, time: .omitted)
@@ -237,11 +247,13 @@ final class DiskSpaceModel {
                         detail: item.isInstaller ? "Instalador" : "Sem uso desde \(item.lastUse.map { $0.formatted(dateFormat) } ?? "—")",
                         size: item.size, group: .downloads)
         }
+        progress(0.2)
         if !downloads.isEmpty {
             recs.append(Recommendation(group: .downloads, title: "Downloads antigos", symbol: "arrow.down.circle",
                                        summary: "Instaladores e arquivos que você não abre há mais de 3 meses.", items: downloads))
         }
 
+        progress(0.4)
         if let applications {
             let apps = UnusedApps.find(in: applications, running: running, now: now).map { item in
                 // Sem data de uso (Spotlight desligado, app usado só por linha de comando): aparece, mas desmarcado.
@@ -256,6 +268,7 @@ final class DiskSpaceModel {
             }
         }
 
+        progress(0.55)
         let backups = IPhoneBackups.find(home: home).map { item in
             RemovalItem(url: item.url, name: item.info.device,
                         detail: (item.info.date.map { "Backup de \($0.formatted(dateFormat))" } ?? "Backup local") + (item.isNewest ? " · o mais novo" : ""),
@@ -267,6 +280,7 @@ final class DiskSpaceModel {
                                        items: backups))
         }
 
+        progress(0.7)
         let caches: [RemovalItem] = CacheTarget.catalog.flatMap { target -> [RemovalItem] in
             if let id = target.bundleID, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty { return [] }
             return target.folders(home: home).compactMap { url in
@@ -281,8 +295,11 @@ final class DiskSpaceModel {
                                        summary: "Arquivos temporários que os apps e ferramentas recriam quando precisam.", items: caches))
         }
 
-        return Found(recommendations: recs.sorted { $0.bytes > $1.bytes }, trashItems: Trash.itemCount() ?? 0,
-                     trashBytes: DiskScanner.size(of: Trash.url))
+        progress(0.9)
+        let found = Found(recommendations: recs.sorted { $0.bytes > $1.bytes }, trashItems: Trash.itemCount() ?? 0,
+                          trashBytes: DiskScanner.size(of: Trash.url))
+        progress(1)
+        return found
     }
 
     var reclaimable: Int64 { recommendations.reduce(0) { $0 + $1.bytes } + trashBytes }
@@ -374,9 +391,12 @@ final class DiskSpaceModel {
         let how = review.how
         isRemoving = true
         confirmingDelete = false
+        removedCount = 0
+        removalTotal = items.count
         Task { [weak self] in
+            let tick: @Sendable (Int) -> Void = { done in Task { @MainActor in self?.removedCount = done } }
             let failed = await Task.detached(priority: .userInitiated) {
-                how == .trash ? Remover.trash(items.map(\.url)) : Remover.delete(items.map(\.url))
+                how == .trash ? Remover.trash(items.map(\.url), progress: tick) : Remover.delete(items.map(\.url), progress: tick)
             }.value
             guard let self else { return }
             let failedPaths = Set(failed.map(\.path))
@@ -407,20 +427,7 @@ final class DiskSpaceModel {
         }
     }
 
-    func emptyTrash() {
-        Task { [weak self] in
-            let ok = await Task.detached(priority: .userInitiated) { Trash.empty() }.value
-            guard let self else { return }
-            if ok {
-                self.outcome = Outcome(bytes: self.trashBytes, count: self.trashItems, how: .delete, emptiedTrash: true)
-                self.movedToTrash = 0
-            }
-            self.volume = Self.readVolume()
-            self.refreshTrash()
-        }
-    }
-
-    private func refreshTrash() {
+    func refreshTrash() {
         Task { [weak self] in
             let (count, size) = await Task.detached(priority: .utility) { (Trash.itemCount() ?? 0, DiskScanner.size(of: Trash.url)) }.value
             self?.trashItems = count

@@ -8,6 +8,8 @@ final class ProcessMonitor {
     private(set) var detail: ProcessDetail?
     /// `nil` enquanto a primeira leitura não chega.
     private(set) var apps: [AppUsage]?
+    /// Quando o detalhamento abriu (a barra da primeira leitura conta a partir daqui).
+    @ObservationIgnored private(set) var startedAt = Date()
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var icons: [String: NSImage] = [:]
 
@@ -16,6 +18,7 @@ final class ProcessMonitor {
         task?.cancel()
         self.detail = detail
         apps = nil
+        startedAt = .now
         guard let detail else { icons = [:]; task = nil; return }
         task = Task { [weak self] in
             let sampler = ProcessSampler()

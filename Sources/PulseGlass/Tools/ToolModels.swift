@@ -2,9 +2,9 @@ import AppKit
 import Observation
 import PulseCore
 
-/// Telas do menu além do painel geral.
+/// Telas do menu além do painel geral (as ferramentas ficam na janela do PulseGlass).
 enum PanelRoute: Equatable {
-    case process(ProcessDetail), network, trash, caches
+    case process(ProcessDetail)
     var processDetail: ProcessDetail? { if case .process(let d) = self { d } else { nil } }
 }
 
@@ -13,61 +13,117 @@ enum PanelRoute: Equatable {
 final class PanelRouter {
     private(set) var route: PanelRoute?
     @ObservationIgnored let processes = ProcessMonitor()
-    @ObservationIgnored let network = NetworkTester()
-    @ObservationIgnored let trash = TrashTool()
-    @ObservationIgnored let caches = CacheCleaner()
 
     func go(_ route: PanelRoute?) {
         guard route != self.route else { return }
         self.route = route
         processes.show(route?.processDetail)
-        if route == .trash { trash.refresh() }
-        if route == .caches { caches.scan() } else { caches.stopScan() }
     }
 }
 
-/// Teste de rede: pesado só durante os ~15 s do teste; o resultado fica guardado até a próxima vez.
+/// Teste de rede ao vivo: pesado só durante os ~25 s do teste; o resultado fica guardado até a próxima vez.
 @MainActor @Observable
 final class NetworkTester {
     enum State: Equatable { case idle, running, done(NetworkQualityResult), failed }
     private(set) var state: State = .idle
-    private(set) var startedAt: Date?
+    private(set) var phase: NetworkQuality.Phase = .download
+    /// Início da fase atual (o progresso é estimado pela fase real e pela duração típica dela).
+    private(set) var phaseStart = Date()
+    private(set) var live = NetworkQuality.Live(downloadMbps: 0, uploadMbps: 0)
+    private(set) var downloadHistory: [Double] = []
+    private(set) var uploadHistory: [Double] = []
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    var currentMbps: Double { phase == .download ? live.downloadMbps : live.uploadMbps }
 
     func start() {
         guard state != .running else { return }
         state = .running
-        startedAt = .now
-        Task { [weak self] in
-            let result = await NetworkQuality.run()
-            self?.state = result.map { .done($0) } ?? .failed
+        phase = .download
+        phaseStart = .now
+        live = .init(downloadMbps: 0, uploadMbps: 0)
+        downloadHistory = []
+        uploadHistory = []
+        task = Task { [weak self] in
+            let result = await NetworkQuality.runLive { live, phase in
+                Task { @MainActor in self?.receive(live, phase) }
+            }
+            guard let self, self.state == .running else { return }
+            self.state = result.map { .done($0) } ?? .failed
         }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        if state == .running { state = .idle }
+    }
+
+    private func receive(_ live: NetworkQuality.Live, _ phase: NetworkQuality.Phase) {
+        guard state == .running else { return }
+        if phase != self.phase { self.phase = phase; phaseStart = .now }
+        self.live = live
+        if phase == .download { downloadHistory.append(live.downloadMbps) } else { uploadHistory.append(live.uploadMbps) }
     }
 }
 
+/// Lixo: mede item por item (com progresso) e esvazia apagando item por item (com progresso real).
 @MainActor @Observable
 final class TrashTool {
-    private(set) var items: Int?
-    private(set) var bytes: Int64?
+    struct Entry: Sendable { var url: URL; var size: Int64? }
+    private(set) var entries: [Entry]?
     private(set) var isEmptying = false
-    private(set) var failed = false
+    private(set) var emptied = 0
+    private(set) var freedBytes: Int64 = 0
+    private(set) var failed = 0
+    private(set) var lastFreed: Int64?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    var measured: Int { entries?.filter { $0.size != nil }.count ?? 0 }
+    var isMeasuring: Bool { entries.map { $0.contains { $0.size == nil } } ?? true }
+    var bytes: Int64 { entries?.compactMap(\.size).reduce(0, +) ?? 0 }
+    var count: Int { entries?.count ?? 0 }
 
     func refresh() {
-        items = nil; bytes = nil; failed = false
-        Task { [weak self] in
-            let (count, size) = await Task.detached(priority: .utility) {
-                (Trash.itemCount(), DiskUsage.allocatedSize(of: Trash.url))
-            }.value
-            self?.items = count; self?.bytes = size
+        guard !isEmptying else { return }
+        task?.cancel()
+        entries = nil
+        let trash = Trash.url
+        task = Task { [weak self] in
+            let urls = await Task.detached { (try? FileManager.default.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil)) ?? [] }.value
+                .filter { $0.lastPathComponent != ".DS_Store" }
+            guard let self, !Task.isCancelled else { return }
+            self.entries = urls.map { Entry(url: $0) }
+            for (i, url) in urls.enumerated() {
+                let size = await Task.detached(priority: .utility) { DiskScanner.size(of: url) }.value
+                guard !Task.isCancelled, i < (self.entries?.count ?? 0) else { return }
+                self.entries?[i].size = size
+            }
         }
     }
 
     func empty() {
+        guard !isEmptying, let entries, !entries.isEmpty else { return }
+        task?.cancel()
         isEmptying = true
-        Task { [weak self] in
-            let ok = await Task.detached(priority: .userInitiated) { Trash.empty() }.value
-            self?.isEmptying = false
-            self?.failed = !ok
-            if ok { self?.refresh() }
+        emptied = 0
+        freedBytes = 0
+        failed = 0
+        lastFreed = nil
+        let items = entries
+        task = Task { [weak self] in
+            var failures = 0
+            for item in items {
+                let ok = await Task.detached(priority: .userInitiated) { Remover.delete([item.url]).isEmpty }.value
+                guard let self else { return }
+                self.emptied += 1
+                if ok { self.freedBytes += item.size ?? 0 } else { failures += 1 }
+            }
+            guard let self else { return }
+            self.isEmptying = false
+            self.failed = failures
+            self.lastFreed = self.freedBytes
+            self.refresh()
         }
     }
 }
@@ -86,13 +142,20 @@ final class CacheCleaner {
     private(set) var rows: [Row] = []
     private(set) var isCleaning = false
     private(set) var freed: Int64?
+    /// Progresso real da limpeza: pastas já apagadas de quantas.
+    private(set) var cleanedCount = 0
+    private(set) var cleaningTotal = 0
+    private(set) var cleanedBytes: Int64 = 0
+    var measuredCount: Int { rows.filter { $0.bytes != nil }.count }
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
     var selectedBytes: Int64 { rows.filter(\.selected).compactMap(\.bytes).reduce(0, +) }
     var totalBytes: Int64 { rows.compactMap(\.bytes).reduce(0, +) }
     var isScanning: Bool { rows.contains { $0.bytes == nil } }
-    func rows(in section: CacheTarget.Section) -> [Row] { rows.filter { $0.cache.section == section } }
+    /// Caches vazios somem assim que são medidos (não esperam o fim da medição).
+    var visibleRows: [Row] { rows.filter { ($0.bytes ?? .max) >= 1_000_000 } }
+    func rows(in section: CacheTarget.Section) -> [Row] { visibleRows.filter { $0.cache.section == section } }
 
     func scan() {
         scanTask?.cancel()
@@ -142,14 +205,23 @@ final class CacheCleaner {
             }
         }
         let chosen = rows.filter(\.selected)
-        let total = chosen.compactMap(\.bytes).reduce(0, +)
         let home = self.home
         isCleaning = true
+        cleanedCount = 0
+        cleanedBytes = 0
+        cleaningTotal = chosen.count
         Task { [weak self] in
-            await Task.detached(priority: .userInitiated) { chosen.forEach { $0.cache.clean(home: home) } }.value
-            self?.isCleaning = false
-            self?.scan()
-            self?.freed = total
+            for row in chosen {
+                await Task.detached(priority: .userInitiated) { row.cache.clean(home: home) }.value
+                guard let self else { return }
+                self.cleanedCount += 1
+                self.cleanedBytes += row.bytes ?? 0
+            }
+            guard let self else { return }
+            let total = self.cleanedBytes
+            self.isCleaning = false
+            self.scan()
+            self.freed = total
         }
     }
 }

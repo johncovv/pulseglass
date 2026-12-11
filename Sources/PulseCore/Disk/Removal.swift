@@ -36,12 +36,22 @@ public enum Remover {
     }
 
     /// Move para o Lixo. Devolve o que não deu para mover.
-    public static func trash(_ urls: [URL]) -> [URL] {
-        urls.filter { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) == nil }
+    public static func trash(_ urls: [URL], progress: ((Int) -> Void)? = nil) -> [URL] {
+        var failed: [URL] = []
+        for (i, url) in urls.enumerated() {
+            if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) == nil { failed.append(url) }
+            progress?(i + 1)
+        }
+        return failed
     }
 
-    /// Apaga de vez. Devolve o que não deu para apagar.
-    public static func delete(_ urls: [URL]) -> [URL] {
-        urls.filter { (try? FileManager.default.removeItem(at: $0)) == nil }
+    /// Apaga de vez. Devolve o que não deu para apagar. `progress` recebe quantos já foram.
+    public static func delete(_ urls: [URL], progress: ((Int) -> Void)? = nil) -> [URL] {
+        var failed: [URL] = []
+        for (i, url) in urls.enumerated() {
+            if (try? FileManager.default.removeItem(at: url)) == nil { failed.append(url) }
+            progress?(i + 1)
+        }
+        return failed
     }
 }

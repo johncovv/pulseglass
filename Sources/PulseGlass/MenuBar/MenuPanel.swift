@@ -16,9 +16,6 @@ struct MenuPanel: View {
                 Group {
                     switch route {
                     case .process(let detail): ProcessDetailView(detail: detail)
-                    case .network: NetworkTestView()
-                    case .trash: TrashView()
-                    case .caches: CachesView()
                     }
                 }
                 .frame(height: overviewHeight > 0 ? overviewHeight : 560)
@@ -144,7 +141,7 @@ struct BatteryModule: View {
             Group {
                 InfoRow(label: "Saúde", value: b.map { "\(Int(($0.health * 100).rounded()))%" } ?? "—",
                         level: b.map { Thresholds.health($0.health) } ?? .normal)
-                InfoRow(label: "Consumo", value: b?.systemWatts.map { String(format: "%.1f W", $0) } ?? "—")
+                InfoRow(label: "Consumo", value: b?.systemWatts.map { $0.formatted(.number.precision(.fractionLength(1))) + " W" } ?? "—")
                 if let w = b?.adapterWatts { InfoRow(label: "Carregador", value: "\(w) W") }
                 if let t = store.sensors?.groups[.battery] {
                     InfoRow(label: "Temperatura", value: Format.temperature(t.maximum, unit: prefs.temperatureUnit),

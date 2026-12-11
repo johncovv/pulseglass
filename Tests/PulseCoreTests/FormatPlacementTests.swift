@@ -30,6 +30,7 @@ struct FormatTests {
 struct DiskFormatTests {
     @Test func diskSizesUseDecimalUnitsLikeFinder() {
         #expect(Format.disk(995_000_000_000).contains("995"))
+        #expect(Format.disk(0) == "0 MB")                         // nada de "Zero kB"
         #expect(Format.bytes(1_073_741_824).contains("1"))      // memória continua em base 1024
     }
 }

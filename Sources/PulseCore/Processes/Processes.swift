@@ -43,7 +43,8 @@ public struct AppUsage: Sendable, Equatable, Identifiable {
     public var gpu: Double            // fração do tempo da GPU
     public var diskRead: Double       // B/s
     public var diskWrite: Double      // B/s
-    public var id: String { name }
+    /// Pacote do app ou, para executável solto, o nome (dois "PulseGlass" de origens diferentes não se misturam).
+    public var id: String { bundlePath ?? "exe:" + name }
     public init(name: String, bundlePath: String? = nil, processes: Int = 1, memory: UInt64 = 0, cpu: Double = 0,
                 gpu: Double = 0, diskRead: Double = 0, diskWrite: Double = 0) {
         self.name = name; self.bundlePath = bundlePath; self.processes = processes; self.memory = memory

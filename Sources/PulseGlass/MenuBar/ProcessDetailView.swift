@@ -68,7 +68,7 @@ struct ProcessDetailView: View {
             } else {
                 let top = apps.map(value).max() ?? 1
                 ScrollView {
-                    LazyVStack(spacing: 6) {
+                    VStack(spacing: 6) {
                         ForEach(apps) { app in row(app, top: top) }
                     }
                     .padding(.vertical, 2)
@@ -76,18 +76,26 @@ struct ProcessDetailView: View {
                 .scrollIndicators(.automatic)
             }
         } else {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A primeira leitura de CPU/GPU/disco precisa de duas amostras com 1 s entre elas: a barra mostra esse segundo.
+            TimelineView(.periodic(from: .now, by: 0.05)) { context in
+                let value = min(context.date.timeIntervalSince(monitor.startedAt) / (detail.isDelta ? 1.1 : 0.3), 1)
+                VStack(spacing: 8) {
+                    Text("Medindo os apps…").font(.caption).foregroundStyle(.secondary)
+                    ProgressView(value: value).frame(width: 160)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 
     private func row(_ app: AppUsage, top: Double) -> some View {
         let running = app.runningApp
         return VStack(spacing: 6) {
-            Button { if running != nil { acting = acting?.name == app.name ? nil : (app.name, false) } } label: {
+            Button { if running != nil { acting = acting?.name == app.id ? nil : (app.id, false) } } label: {
                 rowContent(app, top: top, canQuit: running != nil).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if let running, let acting, acting.name == app.name { quitActions(running, force: acting.force) }
+            if let running, let acting, acting.name == app.id { quitActions(running, force: acting.force) }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 10))

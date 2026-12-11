@@ -1,23 +1,38 @@
 import AppKit
 import SwiftUI
 
-/// Janela Espaço em Disco. Criada ao abrir e descartada ao fechar: a árvore da análise não fica na memória.
+/// Ferramentas da janela (teste de rede, Lixo, caches). Vivem só enquanto a janela está aberta.
+@MainActor
+final class WindowTools {
+    let network = NetworkTester()
+    let trash = TrashTool()
+    let caches = CacheCleaner()
+}
+
+/// Janela do PulseGlass (disco e ferramentas). Criada ao abrir e descartada ao fechar:
+/// a árvore da análise e as medições não ficam na memória.
 @MainActor
 final class DiskSpaceWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private(set) var model: DiskSpaceModel?
+    private(set) var tools: WindowTools?
 
-    func show() {
+    func show(_ section: DiskSpaceModel.Section = .overview) {
         if window == nil { create() }
+        model?.section = section
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
 
     private func create() {
         let model = DiskSpaceModel()
-        let host = NSHostingController(rootView: DiskSpaceView().environment(model))
+        let tools = WindowTools()
+        let host = NSHostingController(rootView: DiskSpaceView().environment(model)
+            .environment(tools.network).environment(tools.trash).environment(tools.caches))
+        // O tamanho é da janela (a pessoa redimensiona); o conteúdo se adapta e rola, sem a janela crescer sozinha.
+        host.sizingOptions = []
         let window = NSWindow(contentViewController: host)
-        window.title = "Espaço em Disco"
+        window.title = "PulseGlass"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -29,11 +44,15 @@ final class DiskSpaceWindowController: NSObject, NSWindowDelegate {
         window.center()
         self.window = window
         self.model = model
+        self.tools = tools
     }
 
     func windowWillClose(_ notification: Notification) {
         model?.cancel()
+        tools?.network.cancel()
+        tools?.caches.stopScan()
         model = nil
+        tools = nil
         window = nil
     }
 

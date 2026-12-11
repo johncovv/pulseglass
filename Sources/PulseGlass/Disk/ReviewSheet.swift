@@ -162,7 +162,9 @@ struct ReviewSheet: View {
     private var removingOverlay: some View {
         ZStack {
             Color.black.opacity(0.45)
-            ProgressView("Removendo…").controlSize(.large).padding(24).background(Palette.rgb(0x2A2738), in: .rect(cornerRadius: 14))
+            LabeledProgress(value: Double(model.removedCount) / Double(max(model.removalTotal, 1)),
+                            status: "\(model.review?.how == .delete ? "Apagando" : "Movendo para o Lixo") \(model.removedCount) de \(model.removalTotal)")
+                .frame(width: 340).padding(24).background(Palette.rgb(0x2A2738), in: .rect(cornerRadius: 14))
         }
     }
 

@@ -65,3 +65,48 @@ struct CleanupTests {
         #expect(Set(CacheTarget.unavailableSimulators(fromJSON: Data(json.utf8))) == ["A", "C"])
     }
 }
+
+struct NetworkQualityLiveTests {
+    @Test func parsesProgressLine() throws {
+        let p = try #require(NetworkQuality.parseProgress("Downlink: 544.973 Mbps, 0 RPM - Uplink: 0.000 Mbps, 0 RPM"))
+        #expect(p.downloadMbps == 544.973)
+        #expect(p.uploadMbps == 0)
+        let g = try #require(NetworkQuality.parseProgress("\u{1B}[2KDownlink: 1.2 Gbps, 1608 RPM - Uplink: 900 Kbps, 12 RPM"))
+        #expect(g.downloadMbps == 1200)
+        #expect(g.uploadMbps == 0.9)
+        #expect(NetworkQuality.parseProgress("==== SUMMARY ====") == nil)
+    }
+    @Test func parsesSummary() throws {
+        let lines = ["==== SUMMARY ====", "Uplink capacity: 268.533 Mbps", "Downlink capacity: 561.253 Mbps",
+                     "Uplink Responsiveness: Medium (99.451 milliseconds | 603 RPM)",
+                     "Downlink Responsiveness: High (30.794 milliseconds | 1948 RPM)",
+                     "Idle Latency: 10.437 milliseconds | 5748 RPM"]
+        let r = try #require(NetworkQuality.parseSummary(lines))
+        #expect(r.downloadBitsPerSecond == 561_253_000)
+        #expect(r.uploadBitsPerSecond == 268_533_000)
+        #expect(r.idleLatencyMs == 10.437)
+        #expect(r.loadedLatencyMs == 99.451)            // o pior dos dois sentidos
+        #expect(r.rating == .medium)                    // a nota da Apple, também o pior dos dois
+    }
+    @Test func phaseProgressGrowsAndNeverPassesTheEnd() {
+        #expect(NetworkQuality.progress(phase: .download, elapsed: 0) == 0)
+        #expect(NetworkQuality.progress(phase: .download, elapsed: 5) > 0.1)
+        #expect(NetworkQuality.progress(phase: .download, elapsed: 60) < 0.5)
+        #expect(NetworkQuality.progress(phase: .upload, elapsed: 0) >= 0.45)
+        #expect(NetworkQuality.progress(phase: .upload, elapsed: 600) < 1)
+    }
+}
+
+struct TrashContentsTests {
+    @Test func removeWithProgressReportsEachItem() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pg-rm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let files = (0..<3).map { dir.appendingPathComponent("f\($0)") }
+        for f in files { try Data(count: 10).write(to: f) }
+        let steps = Counter()
+        let failed = Remover.delete(files, progress: { _ in steps.add() })
+        #expect(failed.isEmpty)
+        #expect(steps.value == 3)
+    }
+}

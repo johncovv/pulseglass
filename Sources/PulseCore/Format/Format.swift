@@ -27,7 +27,7 @@ public enum Format {
     public static func bytes(_ value: Int64) -> String { value.formatted(.byteCount(style: .memory)) }
 
     /// Tamanho em disco em base 1000, como o Finder e os Ajustes do Sistema mostram.
-    public static func disk(_ value: Int64) -> String { value.formatted(.byteCount(style: .file)) }
+    public static func disk(_ value: Int64) -> String { value < 1_000 ? "0 MB" : value.formatted(.byteCount(style: .file)) }
 
     public static func minutes(_ m: Int) -> String { m < 60 ? "\(m) min" : String(format: "%dh%02d", m / 60, m % 60) }
 }

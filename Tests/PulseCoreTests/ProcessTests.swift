@@ -95,3 +95,11 @@ struct ProcessLiveTests {
         #expect(!GPUClients.read().isEmpty)
     }
 }
+
+struct AppUsageIdentityTests {
+    @Test func sameNameFromBundleAndLooseExecutableHaveDifferentIDs() {
+        let bundled = AppUsage(name: "PulseGlass", bundlePath: "/Applications/PulseGlass.app")
+        let loose = AppUsage(name: "PulseGlass", bundlePath: nil)
+        #expect(bundled.id != loose.id)
+    }
+}
