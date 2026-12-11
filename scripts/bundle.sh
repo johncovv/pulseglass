@@ -31,5 +31,6 @@ if [[ "${1:-}" == "--install" ]]; then
   mkdir -p ~/Applications
   pkill -x PulseGlass 2>/dev/null || true
   rm -rf ~/Applications/PulseGlass.app && cp -R "$APP" ~/Applications/
-  echo "Instalado em ~/Applications/PulseGlass.app"
+  open ~/Applications/PulseGlass.app
+  echo "Instalado e aberto: ~/Applications/PulseGlass.app"
 fi
