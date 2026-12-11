@@ -202,3 +202,25 @@ Uma janela SwiftUI com abas:
   girando devagar só enquanto o popover está aberto.
 - Desvios já aplicados na implementação: sem fallback IOHID (SMC funciona no M5 Pro), consumo do
   sistema via `PowerTelemetryData.SystemLoad`, painel de detalhe como `NSPopover`.
+
+## 9. Revisão (2026-12-11): visual atual, detalhamentos, ferramentas e Espaço em Disco
+
+Substitui o visual "Siri" do §8 e o mínimo de macOS do §2.
+
+- **Plataforma:** macOS 14+, Apple Silicon. Público geral: nada depende do Mac do autor; cada recurso detecta o que existe
+  (bateria, ventoinhas, clusters de CPU, ferramentas de desenvolvimento, backups do iPhone).
+- **Menu bar:** um único item (ícone + valor por métrica escolhida; padrão CPU e Memória). O clique abre um `NSMenu` nativo
+  com o painel em SwiftUI por cima do fundo do próprio menu: sem fundo pintado, cards quase transparentes, cor só nos anéis e
+  barras (gradiente por recurso; laranja/vermelho acima do limite). Intervalos de coleta fixos.
+- **Detalhamento por app** (clique em CPU, GPU, Memória ou Disco): lista com rolagem, somada por app, coletada só enquanto
+  aberta (`proc_pid_rusage`; GPU pelo IORegistry). Memória mostra apps com 300 MB ou mais. Sair/Forçar saída com confirmação.
+- **Ferramentas do menu:** teste de rede (`networkQuality`), esvaziar Lixo (pelo Finder), limpar caches (apps conhecidos e,
+  se existirem, caches de desenvolvimento; cache de app aberto fica de fora).
+- **Espaço em Disco** (janela própria, aberta pelo bloco Disco): nada roda até "Analisar". Varredura com `fts` em paralelo por
+  pasta, hardlinks contados uma vez, ~20 MB de memória; pula `~/Library/Containers`, `Group Containers` e `Mobile Documents`
+  para não disparar pedidos de permissão. Visão geral por categoria, recomendações por detecção (downloads antigos, apps sem uso
+  há 3 meses, backups do iPhone, caches, Lixo), mapa de bolhas com modos Navegar/Selecionar e seleção entre pastas.
+- **Remoção:** sempre passa por revisão em grupos (caixa por item e por grupo). Padrão mover para o Lixo; "Apagar de vez" é
+  escolha explícita, com aviso quando há arquivos pessoais e segunda confirmação (só libera após "Entendo que não dá para
+  desfazer"; Cancelar é o padrão). `RemovalPolicy`: só dentro da pasta pessoal ou apps inteiros em /Applications; pastas
+  padrão, `~/Library` (exceto caches conhecidos e backups) e a biblioteca do Fotos são só leitura.

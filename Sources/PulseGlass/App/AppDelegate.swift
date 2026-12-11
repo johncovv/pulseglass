@@ -56,6 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 while state != "scanning" && model.phase != .ready { try? await Task.sleep(for: .milliseconds(300)) }
             }
             switch state {
+            case "explore-root":
+                model.section = .explore
+                if let home = model.home {
+                    for node in home.children.filter(model.canSelect).prefix(2) { model.toggle(node) }
+                }
             case "explore":
                 model.section = .explore
                 if let home = model.home {
