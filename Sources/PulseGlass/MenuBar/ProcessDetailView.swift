@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import PulseCore
 
@@ -5,8 +6,11 @@ import PulseCore
 struct ProcessDetailView: View {
     var detail: ProcessDetail
     @Environment(MetricsStore.self) private var store
-    @Environment(ProcessMonitor.self) private var monitor
+    @Environment(PanelRouter.self) private var router
     @Environment(AppActions.self) private var actions
+    /// Linha aberta com as ações de sair; `force` = pedindo confirmação para forçar.
+    @State private var acting: (name: String, force: Bool)?
+    private var monitor: ProcessMonitor { router.processes }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -18,25 +22,7 @@ struct ProcessDetailView: View {
         .padding(12)
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            Button { monitor.show(nil) } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
-                    Text("Painel")
-                }
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.primary.opacity(0.08), in: .capsule)
-                .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
-            Spacer()
-            Text(title).font(.headline)
-            Spacer()
-            Text(summary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                .frame(minWidth: 70, alignment: .trailing)
-        }
-    }
+    private var header: some View { RouteHeader(title: title, trailing: summary) }
 
     @ViewBuilder private var list: some View {
         if let apps = monitor.apps {
@@ -59,6 +45,37 @@ struct ProcessDetailView: View {
     }
 
     private func row(_ app: AppUsage, top: Double) -> some View {
+        let running = app.runningApp
+        return VStack(spacing: 6) {
+            Button { if running != nil { acting = acting?.name == app.name ? nil : (app.name, false) } } label: {
+                rowContent(app, top: top, canQuit: running != nil).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if let running, let acting, acting.name == app.name { quitActions(running, force: acting.force) }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 9))
+    }
+
+    /// "Sair" pede ao app para fechar (ele pode perguntar se quer salvar); "Forçar" só depois de confirmar.
+    @ViewBuilder private func quitActions(_ app: NSRunningApplication, force: Bool) -> some View {
+        if force {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Forçar a saída perde o que não foi salvo.").font(.caption2).foregroundStyle(.secondary)
+                HStack {
+                    SecondaryButton(title: "Cancelar") { acting = nil }
+                    ToolButton(title: "Forçar saída", role: .destructive) { app.forceTerminate(); acting = nil }
+                }
+            }
+        } else {
+            HStack {
+                SecondaryButton(title: "Forçar…") { acting?.force = true }
+                ToolButton(title: "Sair") { app.terminate(); acting = nil }
+            }
+        }
+    }
+
+    private func rowContent(_ app: AppUsage, top: Double, canQuit: Bool) -> some View {
         HStack(spacing: 8) {
             Group {
                 if let icon = monitor.icon(for: app) {
@@ -80,9 +97,10 @@ struct ProcessDetailView: View {
                 .font(.caption)
                 Bar(fraction: fraction(app, top: top), color: color)
             }
+            if canQuit {
+                Image(systemName: "ellipsis.circle").font(.system(size: 12)).foregroundStyle(.tertiary)
+            }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 9))
     }
 
     private var footer: some View {

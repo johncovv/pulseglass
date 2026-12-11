@@ -6,14 +6,22 @@ struct MenuPanel: View {
     static let width: CGFloat = 360
     @Environment(MetricsStore.self) private var store
     @Environment(Preferences.self) private var prefs
-    @Environment(ProcessMonitor.self) private var monitor
+    @Environment(PanelRouter.self) private var router
     /// Altura do painel geral: o detalhamento ocupa o mesmo espaço, então o menu não muda de tamanho.
     @State private var overviewHeight: CGFloat = 0
 
     var body: some View {
         Group {
-            if let detail = monitor.detail {
-                ProcessDetailView(detail: detail).frame(height: overviewHeight > 0 ? overviewHeight : 520)
+            if let route = router.route {
+                Group {
+                    switch route {
+                    case .process(let detail): ProcessDetailView(detail: detail)
+                    case .network: NetworkTestView()
+                    case .trash: TrashView()
+                    case .devCaches: DevCachesView()
+                    }
+                }
+                .frame(height: overviewHeight > 0 ? overviewHeight : 560)
             } else {
                 overview.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { overviewHeight = $0 }
             }
@@ -41,6 +49,7 @@ struct MenuPanel: View {
                 DiskModule()
             }
             .fixedSize(horizontal: false, vertical: true)
+            ToolsModule()
         }
         .padding(12)
     }
@@ -201,12 +210,12 @@ struct Module<Content: View>: View {
 /// Torna a view um botão que abre o detalhamento, com realce discreto no hover.
 struct OpensDetail: ViewModifier {
     var detail: ProcessDetail?
-    @Environment(ProcessMonitor.self) private var monitor
+    @Environment(PanelRouter.self) private var router
     @State private var hover = false
 
     func body(content: Content) -> some View {
         if let detail {
-            Button { monitor.show(detail) } label: { content.contentShape(.rect(cornerRadius: 12)) }
+            Button { router.go(.process(detail)) } label: { content.contentShape(.rect(cornerRadius: 12)) }
                 .buttonStyle(.plain)
                 .overlay {
                     RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(hover ? 0.05 : 0)).allowsHitTesting(false)

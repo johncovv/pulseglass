@@ -19,6 +19,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>O PulseGlass pede ao Finder para esvaziar o Lixo quando você usa a ferramenta Esvaziar Lixo.</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

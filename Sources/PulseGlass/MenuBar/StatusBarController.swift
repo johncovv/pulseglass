@@ -11,12 +11,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let engine: Engine
     private let preferences: Preferences
     private let actions: AppActions
-    private let processes: ProcessMonitor
+    private let router: PanelRouter
     private let menu = NSMenu()
     private var panel: NSHostingView<AnyView>?
 
-    init(engine: Engine, preferences: Preferences, actions: AppActions, processes: ProcessMonitor) {
-        self.engine = engine; self.preferences = preferences; self.actions = actions; self.processes = processes
+    init(engine: Engine, preferences: Preferences, actions: AppActions, router: PanelRouter) {
+        self.engine = engine; self.preferences = preferences; self.actions = actions; self.router = router
         super.init()
         actions.closeMenu = { [weak self] in self?.menu.cancelTracking() }
         item.autosaveName = "pulseglass.main"
@@ -55,7 +55,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func buildMenu() {
         menu.delegate = self
         let host = NSHostingView(rootView: AnyView(MenuPanel().environment(engine.store).environment(preferences)
-            .environment(processes).environment(actions)))
+            .environment(router).environment(actions)))
         host.frame.size = host.fittingSize
         let item = NSMenuItem()
         item.view = host
@@ -89,7 +89,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         if generation == nil { menuGeneration += 1 }
         let current = menuGeneration
         withObservationTracking {
-            let metrics = processes.detail.map { [$0.metric] } ?? Set(Metric.allCases)
+            // Nas ferramentas nada do painel aparece; no detalhamento, só a métrica do cabeçalho.
+            let metrics: Set<Metric> = switch router.route {
+            case nil: Set(Metric.allCases)
+            case .process(let detail): [detail.metric]
+            default: []
+            }
             engine.demand.set("menu", metrics: metrics, fast: true)
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -108,7 +113,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         isMenuOpen = false
         menuGeneration += 1
         engine.demand.remove("menu")
-        processes.show(nil)
+        router.go(nil)
     }
 
     @objc private func openSettings() { actions.openSettings() }

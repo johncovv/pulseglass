@@ -20,12 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let engine = Engine()
     let preferences = Preferences()
     let actions = AppActions()
-    let processes = ProcessMonitor()
+    let router = PanelRouter()
     private var statusBar: StatusBarController?
     private var settings: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, processes: processes)
+        statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, router: router)
         settings = SettingsWindowController(engine: engine, preferences: preferences, actions: actions)
         actions.openSettings = { [weak self] in self?.settings?.show() }
         engine.start()
@@ -39,13 +39,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func snapshot(to path: String) {
         engine.demand.set("snapshot", metrics: Set(Metric.allCases), fast: true)
         if let i = CommandLine.arguments.firstIndex(of: "--detail"), i + 1 < CommandLine.arguments.count {
-            processes.show(ProcessDetail(rawValue: CommandLine.arguments[i + 1]))
+            let name = CommandLine.arguments[i + 1]
+            router.go(ProcessDetail(rawValue: name).map(PanelRoute.process)
+                      ?? ["network": .network, "trash": .trash, "caches": .devCaches][name])
         }
         Task {
             try? await Task.sleep(for: .seconds(5))
             for scheme in [ColorScheme.dark, .light] {
                 let view = MenuPanel().environment(engine.store).environment(preferences)
-                    .environment(processes).environment(actions)
+                    .environment(router).environment(actions)
                     .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.93))
                     .environment(\.colorScheme, scheme)
                 // NSHostingView real (o ImageRenderer não desenha ScrollView nem controles AppKit).
