@@ -15,7 +15,7 @@ struct ProcessDetailView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            summaryCard
             list
             footer
         }
@@ -23,6 +23,42 @@ struct ProcessDetailView: View {
     }
 
     private var header: some View { RouteHeader(title: title, trailing: summary) }
+
+    /// Mini-anel do recurso e o que a lista mostra.
+    private var summaryCard: some View {
+        HStack(spacing: 12) {
+            if let fraction = headlineFraction {
+                Ring(fraction: fraction, color: color, value: Format.percent(fraction), label: "")
+                    .scaleEffect(0.78).frame(width: 46, height: 46)
+            } else {
+                ToolIcon(symbol: "internaldrive", color: .cyan, size: 34)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subtitle).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(caption).font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 12))
+    }
+
+    private var headlineFraction: Double? {
+        switch detail {
+        case .cpu: store.cpu?.total
+        case .gpu: store.gpu?.utilization
+        case .memory: store.memory?.fraction
+        case .disk: nil
+        }
+    }
+
+    private var caption: String {
+        switch detail {
+        case .memory: "Somados por app · atualiza a cada 2 s"
+        case .cpu: "% da máquina inteira · atualiza a cada 2 s"
+        default: "Somados por app · atualiza a cada 2 s"
+        }
+    }
 
     @ViewBuilder private var list: some View {
         if let apps = monitor.apps {
@@ -54,7 +90,7 @@ struct ProcessDetailView: View {
             if let running, let acting, acting.name == app.name { quitActions(running, force: acting.force) }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 9))
+        .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 10))
     }
 
     /// "Sair" pede ao app para fechar (ele pode perguntar se quer salvar); "Forçar" só depois de confirmar.
@@ -125,7 +161,7 @@ struct ProcessDetailView: View {
 
     private var subtitle: String {
         switch detail {
-        case .cpu: "Apps usando CPU agora (% da máquina inteira)"
+        case .cpu: "Apps usando CPU agora"
         case .gpu: "Apps usando a GPU agora"
         case .memory: "Apps usando 300 MB ou mais"
         case .disk: "Leitura e escrita por app agora"
@@ -163,12 +199,11 @@ struct ProcessDetailView: View {
         }
     }
 
-    /// CPU/GPU/memória contra o total da máquina; disco contra o maior da lista.
+    /// CPU/GPU contra a máquina inteira; memória e disco contra o maior da lista.
     private func fraction(_ app: AppUsage, top: Double) -> Double {
         switch detail {
         case .cpu, .gpu: value(app)
-        case .memory: Double(app.memory) / Double(max(store.memory?.total ?? 1, 1))
-        case .disk: top > 0 ? value(app) / top : 0
+        case .memory, .disk: top > 0 ? value(app) / top : 0
         }
     }
 

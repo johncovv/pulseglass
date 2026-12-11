@@ -8,6 +8,11 @@ import PulseCore
 final class AppActions {
     @ObservationIgnored var openSettings: () -> Void = {}
     @ObservationIgnored var closeMenu: () -> Void = {}
+    @ObservationIgnored var openDiskSpaceWindow: () -> Void = {}
+    func openDiskSpace() {
+        closeMenu()
+        openDiskSpaceWindow()
+    }
     func quit() { NSApp.terminate(nil) }
     func openActivityMonitor() {
         closeMenu()
@@ -41,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--detail"), i + 1 < CommandLine.arguments.count {
             let name = CommandLine.arguments[i + 1]
             router.go(ProcessDetail(rawValue: name).map(PanelRoute.process)
-                      ?? ["network": .network, "trash": .trash, "caches": .devCaches][name])
+                      ?? ["network": .network, "trash": .trash, "caches": .caches][name])
         }
         Task {
             try? await Task.sleep(for: .seconds(5))

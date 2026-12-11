@@ -4,7 +4,7 @@ import PulseCore
 
 /// Telas do menu além do painel geral.
 enum PanelRoute: Equatable {
-    case process(ProcessDetail), network, trash, devCaches
+    case process(ProcessDetail), network, trash, caches
     var processDetail: ProcessDetail? { if case .process(let d) = self { d } else { nil } }
 }
 
@@ -15,14 +15,14 @@ final class PanelRouter {
     @ObservationIgnored let processes = ProcessMonitor()
     @ObservationIgnored let network = NetworkTester()
     @ObservationIgnored let trash = TrashTool()
-    @ObservationIgnored let caches = DevCacheCleaner()
+    @ObservationIgnored let caches = CacheCleaner()
 
     func go(_ route: PanelRoute?) {
         guard route != self.route else { return }
         self.route = route
         processes.show(route?.processDetail)
         if route == .trash { trash.refresh() }
-        if route == .devCaches { caches.scan() } else { caches.stopScan() }
+        if route == .caches { caches.scan() } else { caches.stopScan() }
     }
 }
 
@@ -72,13 +72,15 @@ final class TrashTool {
     }
 }
 
-/// Mede os caches só quando a tela abre; apaga só o que foi marcado.
+/// Mede os caches só quando a tela abre; apaga só o que foi marcado. Cache de app aberto fica de fora.
 @MainActor @Observable
-final class DevCacheCleaner {
+final class CacheCleaner {
     struct Row: Identifiable {
         var cache: CacheTarget
         var bytes: Int64?          // nil = medindo
         var selected = true
+        /// O app dono do cache está aberto: limpar agora poderia corromper o que ele está usando.
+        var appIsOpen = false
         var id: String { cache.id }
     }
     private(set) var rows: [Row] = []
@@ -88,7 +90,9 @@ final class DevCacheCleaner {
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
     var selectedBytes: Int64 { rows.filter(\.selected).compactMap(\.bytes).reduce(0, +) }
+    var totalBytes: Int64 { rows.compactMap(\.bytes).reduce(0, +) }
     var isScanning: Bool { rows.contains { $0.bytes == nil } }
+    func rows(in section: CacheTarget.Section) -> [Row] { rows.filter { $0.cache.section == section } }
 
     func scan() {
         scanTask?.cancel()
@@ -98,29 +102,33 @@ final class DevCacheCleaner {
         rows = CacheTarget.catalog.filter { cache in
             if case .folders = cache.kind { return !cache.currentFolders(home: home).isEmpty }
             return FileManager.default.fileExists(atPath: "/Applications/Xcode.app")
-        }.map { Row(cache: $0) }
+        }.map { cache in
+            let open = cache.bundleID.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty } ?? false
+            return Row(cache: cache, selected: !open, appIsOpen: open)
+        }
         scanTask = Task { [weak self] in
             await withTaskGroup(of: (String, Int64).self) { group in
                 for row in self?.rows ?? [] {
                     let cache = row.cache
                     group.addTask(priority: .utility) {
-                        (cache.id, cache.currentFolders(home: home).reduce(0) { $0 + DiskUsage.allocatedSize(of: $1) })
+                        (cache.id, cache.currentFolders(home: home).reduce(0) { $0 + DiskScanner.size(of: $1) })
                     }
                 }
                 for await (id, bytes) in group {
                     guard let self, !Task.isCancelled, let i = self.rows.firstIndex(where: { $0.id == id }) else { continue }
                     self.rows[i].bytes = bytes
-                    if bytes == 0 { self.rows[i].selected = false }
                 }
             }
-            self?.rows.removeAll { $0.bytes == 0 }
+            guard let self, !Task.isCancelled else { return }
+            self.rows.removeAll { ($0.bytes ?? 0) < 1_000_000 }
+            self.rows.sort { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
         }
     }
 
     func stopScan() { scanTask?.cancel(); scanTask = nil }
 
     func toggle(_ id: String) {
-        if let i = rows.firstIndex(where: { $0.id == id }) { rows[i].selected.toggle() }
+        if let i = rows.firstIndex(where: { $0.id == id }), !rows[i].appIsOpen { rows[i].selected.toggle() }
     }
 
     func clean() {

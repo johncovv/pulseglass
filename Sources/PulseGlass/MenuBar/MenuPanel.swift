@@ -18,7 +18,7 @@ struct MenuPanel: View {
                     case .process(let detail): ProcessDetailView(detail: detail)
                     case .network: NetworkTestView()
                     case .trash: TrashView()
-                    case .devCaches: DevCachesView()
+                    case .caches: CachesView()
                     }
                 }
                 .frame(height: overviewHeight > 0 ? overviewHeight : 560)
@@ -32,9 +32,9 @@ struct MenuPanel: View {
     private var overview: some View {
         VStack(spacing: 10) {
             HStack(spacing: 0) {
-                ring(.cpu, store.cpu?.total, .blue).opensDetail(.cpu)
-                ring(.gpu, store.gpu?.utilization, .purple).opensDetail(.gpu)
-                ring(.memory, store.memory?.fraction, .teal).opensDetail(.memory)
+                ring(.cpu, store.cpu?.total, .blue, chevron: true).opensDetail(.cpu)
+                ring(.gpu, store.gpu?.utilization, .purple, chevron: true).opensDetail(.gpu)
+                ring(.memory, store.memory?.fraction, .teal, chevron: true).opensDetail(.memory)
                 ring(.sensors, store.sensors?.headline.map { ($0 - 20) / 80 }, .green)
             }
             ProcessorModule()
@@ -54,11 +54,11 @@ struct MenuPanel: View {
         .padding(12)
     }
 
-    private func ring(_ metric: Metric, _ fraction: Double?, _ color: Color) -> some View {
+    private func ring(_ metric: Metric, _ fraction: Double?, _ color: Color, chevron: Bool = false) -> some View {
         let level = MetricSummary.level(for: metric, in: store)
         return Ring(fraction: fraction ?? 0, color: level.color(default: color),
                     value: MetricSummary.value(for: metric, in: store, unit: prefs.temperatureUnit),
-                    label: metric == .sensors ? "Temp." : metric.title)
+                    label: metric == .sensors ? "Temp." : metric.title, chevron: chevron)
             .frame(maxWidth: .infinity)
     }
 }
@@ -173,7 +173,7 @@ struct DiskModule: View {
             RateRow(symbol: "arrow.down.doc", value: d?.readPerSecond, history: store.history(.diskRead).values, color: .cyan)
             RateRow(symbol: "arrow.up.doc", value: d?.writePerSecond, history: store.history(.diskWrite).values, color: .pink)
             BarRow(label: "Livre", value: d.map { Format.bytes($0.freeBytes) } ?? "—",
-                   fraction: d.map { $0.totalBytes > 0 ? 1 - Double($0.freeBytes) / Double($0.totalBytes) : 0 } ?? 0, color: .gray)
+                   fraction: d.map { $0.totalBytes > 0 ? 1 - Double($0.freeBytes) / Double($0.totalBytes) : 0 } ?? 0, color: .orange)
         }
     }
 }
@@ -202,7 +202,7 @@ struct Module<Content: View>: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12))
+        .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 12))
         .opensDetail(detail)
     }
 }
@@ -236,21 +236,29 @@ struct Ring: View {
     var color: Color
     var value: String
     var label: String
+    var chevron = false
 
     var body: some View {
-        VStack(spacing: 5) {
+        let fill = min(max(fraction, 0.005), 1)
+        VStack(spacing: 6) {
             ZStack {
-                Circle().stroke(Color.primary.opacity(0.1), lineWidth: 5)
+                Circle().stroke(Color.primary.opacity(0.09), lineWidth: 6)
                 Circle()
-                    .trim(from: 0, to: min(max(fraction, 0.005), 1))
-                    .stroke(color.gradient, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .trim(from: 0, to: fill)
+                    .stroke(AngularGradient(colors: Palette.colors(color), center: .center,
+                                            startAngle: .degrees(0), endAngle: .degrees(360 * fill)),
+                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.smooth, value: fraction)
-                Text(value).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .minimumScaleFactor(0.7).lineLimit(1).padding(.horizontal, 6)
+                Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                    .minimumScaleFactor(0.7).lineLimit(1).padding(.horizontal, 7)
             }
-            .frame(width: 56, height: 56)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+            .frame(width: 58, height: 58)
+            HStack(spacing: 2) {
+                Text(label)
+                if chevron { Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold)).foregroundStyle(.tertiary) }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -261,8 +269,9 @@ struct Bar: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.1))
-                Capsule().fill(color.gradient).frame(width: max(4, g.size.width * min(max(fraction, 0), 1)))
+                Capsule().fill(Color.primary.opacity(0.09))
+                Capsule().fill(LinearGradient(colors: Palette.colors(color), startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(4, g.size.width * min(max(fraction, 0), 1)))
             }
         }
         .frame(height: 5)
@@ -308,7 +317,7 @@ struct StackedBar: View {
         GeometryReader { g in
             HStack(spacing: 2) {
                 ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                    Rectangle().fill(part.1.gradient).frame(width: max(0, g.size.width * part.0 / max(total, 1) - 2))
+                    Rectangle().fill(LinearGradient(colors: Palette.colors(part.1), startPoint: .leading, endPoint: .trailing)).frame(width: max(0, g.size.width * part.0 / max(total, 1) - 2))
                 }
                 Spacer(minLength: 0)
             }
@@ -380,5 +389,31 @@ extension Level {
     /// Cor do nível; no normal usa a cor própria da métrica.
     func color(default normal: Color) -> Color {
         switch self { case .normal: normal; case .warning: .orange; case .critical: .red }
+    }
+}
+
+/// Pares de cores dos gradientes (anéis e barras): só onde a cor informa algo.
+enum Palette {
+    static func colors(_ color: Color) -> [Color] {
+        switch color {
+        case .blue: [rgb(0x5E5CE6), rgb(0x64D2FF)]
+        case .purple: [rgb(0xBF5AF2), rgb(0xFF6BD6)]
+        case .teal: [rgb(0x30D5C8), rgb(0x64D2FF)]
+        case .green: [rgb(0x30D158), rgb(0xA6E85C)]
+        case .orange: [rgb(0xFF9F0A), rgb(0xFFB340)]
+        case .red: [rgb(0xFF453A), rgb(0xFF6961)]
+        case .cyan: [rgb(0x64D2FF), rgb(0x0A84FF)]
+        case .pink: [rgb(0xFF375F), rgb(0xFF6BD6)]
+        case .indigo: [rgb(0x5E5CE6), rgb(0x7D7AFF)]
+        default: [color, color]
+        }
+    }
+
+    static func rgb(_ hex: UInt32) -> Color {
+        Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    static func linear(_ color: Color) -> LinearGradient {
+        LinearGradient(colors: colors(color), startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
