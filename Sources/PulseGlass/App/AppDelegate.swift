@@ -28,15 +28,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let router = PanelRouter()
     private var statusBar: StatusBarController?
     private var settings: SettingsWindowController?
+    private let diskSpace = DiskSpaceWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, router: router)
         settings = SettingsWindowController(engine: engine, preferences: preferences, actions: actions)
         actions.openSettings = { [weak self] in self?.settings?.show() }
+        actions.openDiskSpaceWindow = { [weak self] in self?.diskSpace.show() }
         engine.start()
         if CommandLine.arguments.contains("--settings") { actions.openSettings() }
+        if let i = CommandLine.arguments.firstIndex(of: "--disk-demo"), i + 2 < CommandLine.arguments.count {
+            diskDemo(state: CommandLine.arguments[i + 1], output: CommandLine.arguments[i + 2])
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             snapshot(to: CommandLine.arguments[i + 1])
+        }
+    }
+
+    /// Dev: abre a janela de disco num estado e grava os números das janelas para captura (nada é removido).
+    private func diskDemo(state: String, output: String) {
+        diskSpace.show()
+        Task {
+            guard let model = diskSpace.model else { return }
+            if state != "idle" {
+                model.start()
+                if state == "scanning" { try? await Task.sleep(for: .seconds(6)) }
+                while state != "scanning" && model.phase != .ready { try? await Task.sleep(for: .milliseconds(300)) }
+            }
+            switch state {
+            case "explore":
+                model.section = .explore
+                if let home = model.home {
+                    if let first = home.children.first(where: model.canSelect) { model.toggle(first) }
+                    if let folder = home.children.first(where: { $0.isDirectory && !$0.children.isEmpty && model.canSelect($0) == false }) {
+                        model.open(folder)
+                        if let inner = folder.children.first(where: model.canSelect) { model.toggle(inner) }
+                    }
+                }
+            case "review", "delete", "confirm":
+                model.reviewAll()
+                if model.review == nil, let home = model.home, let first = home.children.first(where: model.canSelect) {
+                    model.toggle(first); model.reviewSelection()
+                }
+                if state != "review" { model.review?.how = .delete }
+                try? await Task.sleep(for: .seconds(1))
+                if state == "confirm" { model.confirmingDelete = true }
+            default: break
+            }
+            try? await Task.sleep(for: .seconds(2))
+            try? diskSpace.windowNumbers.map(String.init).joined(separator: " ").write(toFile: output, atomically: true, encoding: .utf8)
         }
     }
 

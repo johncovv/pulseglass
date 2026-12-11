@@ -154,8 +154,10 @@ public enum DiskScanner {
     }
 
     /// Como `scan`, mas mede as pastas de primeiro nível em paralelo (mais rápido em SSD).
+    /// `onChild` recebe cada pasta de primeiro nível assim que termina (para mostrar o progresso).
     public static func scanParallel(_ root: URL, skip: [String] = [], minKeep: Int64 = defaultMinKeep, width: Int = 4,
-                                    progress: (@Sendable (Int64) -> Void)? = nil) async -> DiskNode? {
+                                    progress: (@Sendable (Int64) -> Void)? = nil,
+                                    onChild: (@Sendable (DiskNode) -> Void)? = nil) async -> DiskNode? {
         let skipped = Set(skip)
         let links = LinkSet()
         guard let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else {
@@ -172,7 +174,7 @@ public enum DiskScanner {
             }
             for _ in 0..<min(width, roots.count) { add() }
             for await node in group {
-                if let node { children.append(node) }
+                if let node { children.append(node); onChild?(node) }
                 add()
             }
         }

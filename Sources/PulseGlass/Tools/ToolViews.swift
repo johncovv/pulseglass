@@ -178,7 +178,7 @@ struct TrashView: View {
                 Image(systemName: trash.items == 0 ? "trash" : "trash.fill").font(.system(size: 40)).foregroundStyle(.secondary)
                 if let items = trash.items {
                     Text(items == 0 ? "O Lixo está vazio" : "\(items) \(items == 1 ? "item" : "itens")").font(.headline)
-                    if items > 0 { Text(trash.bytes.map { Format.bytes($0) } ?? "medindo…").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+                    if items > 0 { Text(trash.bytes.map { Format.disk($0) } ?? "medindo…").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
                 } else {
                     ProgressView().controlSize(.small)
                 }
@@ -216,7 +216,7 @@ struct CachesView: View {
             RouteHeader(title: "Limpar caches")
             summary(cleaner)
             if let freed = cleaner.freed {
-                Label("\(Format.bytes(freed)) liberados", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
+                Label("\(Format.disk(freed)) liberados", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
             }
             if cleaner.rows.isEmpty && !cleaner.isScanning {
                 ContentUnavailableView("Nenhum cache encontrado", systemImage: "checkmark.circle").frame(maxHeight: .infinity)
@@ -236,7 +236,7 @@ struct CachesView: View {
     private func summary(_ cleaner: CacheCleaner) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(cleaner.isScanning && cleaner.totalBytes == 0 ? "—" : Format.bytes(cleaner.totalBytes))
+                Text(cleaner.isScanning && cleaner.totalBytes == 0 ? "—" : Format.disk(cleaner.totalBytes))
                     .font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
                 Text(cleaner.isScanning ? "medindo…" : "em \(cleaner.rows.count) caches").font(.caption).foregroundStyle(.secondary)
             }
@@ -259,14 +259,14 @@ struct CachesView: View {
         if cleaner.isCleaning {
             ProgressView("Limpando…").controlSize(.small).frame(maxWidth: .infinity)
         } else if confirming {
-            Text("Apagar \(Format.bytes(cleaner.selectedBytes)) de caches? Os apps recriam o que precisarem.")
+            Text("Apagar \(Format.disk(cleaner.selectedBytes)) de caches? Os apps recriam o que precisarem.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 SecondaryButton(title: "Cancelar") { confirming = false }
                 ToolButton(title: "Limpar", role: .destructive) { confirming = false; cleaner.clean() }
             }
         } else if cleaner.selectedBytes > 0 {
-            ToolButton(title: "Limpar \(Format.bytes(cleaner.selectedBytes))…") { confirming = true }
+            ToolButton(title: "Limpar \(Format.disk(cleaner.selectedBytes))…") { confirming = true }
         }
     }
 
@@ -282,7 +282,7 @@ struct CachesView: View {
                 }
                 Spacer()
                 if let bytes = row.bytes {
-                    Text(Format.bytes(bytes)).font(.caption).monospacedDigit()
+                    Text(Format.disk(bytes)).font(.caption).monospacedDigit()
                 } else {
                     ProgressView().controlSize(.mini)
                 }

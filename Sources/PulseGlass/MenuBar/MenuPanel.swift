@@ -172,7 +172,7 @@ struct DiskModule: View {
         Module(title: "Disco", symbol: "internaldrive", detail: .disk) {
             RateRow(symbol: "arrow.down.doc", value: d?.readPerSecond, history: store.history(.diskRead).values, color: .cyan)
             RateRow(symbol: "arrow.up.doc", value: d?.writePerSecond, history: store.history(.diskWrite).values, color: .pink)
-            BarRow(label: "Livre", value: d.map { Format.bytes($0.freeBytes) } ?? "—",
+            BarRow(label: "Livre", value: d.map { Format.disk($0.freeBytes) } ?? "—",
                    fraction: d.map { $0.totalBytes > 0 ? 1 - Double($0.freeBytes) / Double($0.totalBytes) : 0 } ?? 0, color: .orange)
         }
     }

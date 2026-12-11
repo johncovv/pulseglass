@@ -86,7 +86,9 @@ struct DiskScannerTests {
         let root = try tempTree()
         defer { try? FileManager.default.removeItem(at: root) }
         let serial = try #require(DiskScanner.scan(root, minKeep: 500_000))
-        let parallel = try #require(await DiskScanner.scanParallel(root, minKeep: 500_000))
+        let finished = Counter()
+        let parallel = try #require(await DiskScanner.scanParallel(root, minKeep: 500_000, onChild: { _ in finished.add() }))
+        #expect(finished.value == 3)                // big, small, skipme: cada pasta de primeiro nível avisa ao terminar
         #expect(parallel.size == serial.size)
         #expect(parallel.children.map(\.name) == serial.children.map(\.name))
     }
@@ -169,4 +171,11 @@ struct RemoverTests {
         #expect(!FileManager.default.fileExists(atPath: target.path))
         #expect(failures.map(\.path) == [missing.path])
     }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func add() { lock.lock(); count += 1; lock.unlock() }
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
 }
