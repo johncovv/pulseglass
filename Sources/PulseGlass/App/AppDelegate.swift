@@ -7,7 +7,12 @@ import PulseCore
 @MainActor @Observable
 final class AppActions {
     @ObservationIgnored var openSettings: () -> Void = {}
+    @ObservationIgnored var closeMenu: () -> Void = {}
     func quit() { NSApp.terminate(nil) }
+    func openActivityMonitor() {
+        closeMenu()
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+    }
 }
 
 @MainActor
@@ -15,11 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let engine = Engine()
     let preferences = Preferences()
     let actions = AppActions()
+    let processes = ProcessMonitor()
     private var statusBar: StatusBarController?
     private var settings: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions)
+        statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, processes: processes)
         settings = SettingsWindowController(engine: engine, preferences: preferences, actions: actions)
         actions.openSettings = { [weak self] in self?.settings?.show() }
         engine.start()
@@ -32,17 +38,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Dev: coleta por alguns segundos, desenha o painel do menu em PNG e sai (verificação visual sem tela).
     private func snapshot(to path: String) {
         engine.demand.set("snapshot", metrics: Set(Metric.allCases), fast: true)
+        if let i = CommandLine.arguments.firstIndex(of: "--detail"), i + 1 < CommandLine.arguments.count {
+            processes.show(ProcessDetail(rawValue: CommandLine.arguments[i + 1]))
+        }
         Task {
             try? await Task.sleep(for: .seconds(5))
             for scheme in [ColorScheme.dark, .light] {
                 let view = MenuPanel().environment(engine.store).environment(preferences)
+                    .environment(processes).environment(actions)
                     .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.93))
                     .environment(\.colorScheme, scheme)
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = 2
-                if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                    try? png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-\(scheme == .dark ? "dark" : "light").png")))
+                // NSHostingView real (o ImageRenderer não desenha ScrollView nem controles AppKit).
+                let host = NSHostingView(rootView: view)
+                host.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+                host.frame.size = host.fittingSize
+                host.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(300))
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?
+                        .write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-\(scheme == .dark ? "dark" : "light").png")))
                 }
             }
             NSApp.terminate(nil)

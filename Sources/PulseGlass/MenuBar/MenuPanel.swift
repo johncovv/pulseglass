@@ -6,13 +6,27 @@ struct MenuPanel: View {
     static let width: CGFloat = 360
     @Environment(MetricsStore.self) private var store
     @Environment(Preferences.self) private var prefs
+    @Environment(ProcessMonitor.self) private var monitor
+    /// Altura do painel geral: o detalhamento ocupa o mesmo espaço, então o menu não muda de tamanho.
+    @State private var overviewHeight: CGFloat = 0
 
     var body: some View {
+        Group {
+            if let detail = monitor.detail {
+                ProcessDetailView(detail: detail).frame(height: overviewHeight > 0 ? overviewHeight : 520)
+            } else {
+                overview.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { overviewHeight = $0 }
+            }
+        }
+        .frame(width: Self.width)
+    }
+
+    private var overview: some View {
         VStack(spacing: 10) {
             HStack(spacing: 0) {
-                ring(.cpu, store.cpu?.total, .blue)
-                ring(.gpu, store.gpu?.utilization, .purple)
-                ring(.memory, store.memory?.fraction, .teal)
+                ring(.cpu, store.cpu?.total, .blue).opensDetail(.cpu)
+                ring(.gpu, store.gpu?.utilization, .purple).opensDetail(.gpu)
+                ring(.memory, store.memory?.fraction, .teal).opensDetail(.memory)
                 ring(.sensors, store.sensors?.headline.map { ($0 - 20) / 80 }, .green)
             }
             ProcessorModule()
@@ -29,7 +43,6 @@ struct MenuPanel: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
-        .frame(width: Self.width)
     }
 
     private func ring(_ metric: Metric, _ fraction: Double?, _ color: Color) -> some View {
@@ -48,7 +61,7 @@ struct ProcessorModule: View {
     static let placeholder = CPUTopology.layout().map { CPUReading.Cluster(name: $0.name, usage: 0) }
     @Environment(MetricsStore.self) private var store
     var body: some View {
-        Module(title: "Processador", symbol: "cpu", trailing: store.cpu.map { Format.percent($0.total) }) {
+        Module(title: "Processador", symbol: "cpu", trailing: store.cpu.map { Format.percent($0.total) }, detail: .cpu) {
             Sparkline(values: store.history(.cpu).values, color: .blue).frame(height: 34)
             ForEach(store.cpu?.clusters ?? Self.placeholder, id: \.name) { cluster in
                 BarRow(label: cluster.name, value: Format.percent(cluster.usage), fraction: cluster.usage,
@@ -63,7 +76,7 @@ struct MemoryModule: View {
     var body: some View {
         let m = store.memory
         Module(title: "Memória", symbol: "memorychip",
-               trailing: m.map { "\(Format.bytes(Int64($0.used))) de \(Format.bytes(Int64($0.total)))" }) {
+               trailing: m.map { "\(Format.bytes(Int64($0.used))) de \(Format.bytes(Int64($0.total)))" }, detail: .memory) {
             StackedBar(parts: m.map { [(Double($0.app), Color.teal), (Double($0.wired), .indigo), (Double($0.compressed), .pink)] } ?? [],
                        total: Double(m?.total ?? 1))
             HStack(spacing: 12) {
@@ -147,7 +160,7 @@ struct DiskModule: View {
     @Environment(MetricsStore.self) private var store
     var body: some View {
         let d = store.disk
-        Module(title: "Disco", symbol: "internaldrive") {
+        Module(title: "Disco", symbol: "internaldrive", detail: .disk) {
             RateRow(symbol: "arrow.down.doc", value: d?.readPerSecond, history: store.history(.diskRead).values, color: .cyan)
             RateRow(symbol: "arrow.up.doc", value: d?.writePerSecond, history: store.history(.diskWrite).values, color: .pink)
             BarRow(label: "Livre", value: d.map { Format.bytes($0.freeBytes) } ?? "—",
@@ -162,6 +175,8 @@ struct Module<Content: View>: View {
     var title: String
     var symbol: String
     var trailing: String? = nil
+    /// Com detalhamento, o card inteiro é clicável e mostra uma seta.
+    var detail: ProcessDetail? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -171,6 +186,7 @@ struct Module<Content: View>: View {
                 Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).kerning(0.4)
                 Spacer()
                 if let trailing { Text(trailing).font(.caption).monospacedDigit() }
+                if detail != nil { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary) }
             }
             .foregroundStyle(.secondary)
             content
@@ -178,7 +194,32 @@ struct Module<Content: View>: View {
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12))
+        .opensDetail(detail)
     }
+}
+
+/// Torna a view um botão que abre o detalhamento, com realce discreto no hover.
+struct OpensDetail: ViewModifier {
+    var detail: ProcessDetail?
+    @Environment(ProcessMonitor.self) private var monitor
+    @State private var hover = false
+
+    func body(content: Content) -> some View {
+        if let detail {
+            Button { monitor.show(detail) } label: { content.contentShape(.rect(cornerRadius: 12)) }
+                .buttonStyle(.plain)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(hover ? 0.05 : 0)).allowsHitTesting(false)
+                }
+                .onHover { hover = $0 }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func opensDetail(_ detail: ProcessDetail?) -> some View { modifier(OpensDetail(detail: detail)) }
 }
 
 struct Ring: View {

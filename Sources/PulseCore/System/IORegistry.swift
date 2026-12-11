@@ -18,6 +18,16 @@ public enum IORegistry {
         }
     }
 
+    /// Os serviços da classe, retidos: quem recebe libera com `IOObjectRelease`.
+    public static func entries(matching className: String) -> [io_object_t] {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(className), &iterator) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var result: [io_object_t] = []
+        while case let service = IOIteratorNext(iterator), service != 0 { result.append(service) }
+        return result
+    }
+
     private static func services<T>(_ className: String, _ body: (io_object_t) -> T?) -> [T] {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(className), &iterator) == KERN_SUCCESS else { return [] }

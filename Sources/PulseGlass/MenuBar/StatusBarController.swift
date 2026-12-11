@@ -11,12 +11,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let engine: Engine
     private let preferences: Preferences
     private let actions: AppActions
+    private let processes: ProcessMonitor
     private let menu = NSMenu()
     private var panel: NSHostingView<AnyView>?
 
-    init(engine: Engine, preferences: Preferences, actions: AppActions) {
-        self.engine = engine; self.preferences = preferences; self.actions = actions
+    init(engine: Engine, preferences: Preferences, actions: AppActions, processes: ProcessMonitor) {
+        self.engine = engine; self.preferences = preferences; self.actions = actions; self.processes = processes
         super.init()
+        actions.closeMenu = { [weak self] in self?.menu.cancelTracking() }
         item.autosaveName = "pulseglass.main"
         installLabel()
         buildMenu()
@@ -52,7 +54,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     private func buildMenu() {
         menu.delegate = self
-        let host = NSHostingView(rootView: AnyView(MenuPanel().environment(engine.store).environment(preferences)))
+        let host = NSHostingView(rootView: AnyView(MenuPanel().environment(engine.store).environment(preferences)
+            .environment(processes).environment(actions)))
         host.frame.size = host.fittingSize
         let item = NSMenuItem()
         item.view = host
@@ -77,13 +80,35 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
-        engine.demand.set("menu", metrics: Set(Metric.allCases), fast: true)
+        trackMenuDemand()
         resizePanel()
     }
 
+    /// Com um detalhamento aberto, o painel geral some: só a métrica do cabeçalho continua sendo coletada.
+    private func trackMenuDemand(generation: Int? = nil) {
+        if generation == nil { menuGeneration += 1 }
+        let current = menuGeneration
+        withObservationTracking {
+            let metrics = processes.detail.map { [$0.metric] } ?? Set(Metric.allCases)
+            engine.demand.set("menu", metrics: metrics, fast: true)
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isMenuOpen, self.menuGeneration == current else { return }
+                self.trackMenuDemand(generation: current)
+            }
+        }
+        isMenuOpen = true
+    }
+    /// Cada abertura do menu invalida a observação da abertura anterior.
+    private var menuGeneration = 0
+    private var isMenuOpen = false
+
     func menuDidClose(_ menu: NSMenu) {
         guard menu === self.menu else { return }
+        isMenuOpen = false
+        menuGeneration += 1
         engine.demand.remove("menu")
+        processes.show(nil)
     }
 
     @objc private func openSettings() { actions.openSettings() }
