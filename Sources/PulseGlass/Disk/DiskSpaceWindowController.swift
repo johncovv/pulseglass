@@ -1,4 +1,5 @@
 import AppKit
+import PulseCore
 import SwiftUI
 
 /// Ferramentas da janela (teste de rede, Lixo, caches). Vivem só enquanto a janela está aberta.
@@ -13,11 +14,20 @@ final class WindowTools {
 /// a árvore da análise e as medições não ficam na memória.
 @MainActor
 final class DiskSpaceWindowController: NSObject, NSWindowDelegate {
+    private let engine: Engine
+    private let preferences: Preferences
+    private let actions: AppActions
     private var window: NSWindow?
     private(set) var model: DiskSpaceModel?
     private(set) var tools: WindowTools?
 
-    func show(_ section: DiskSpaceModel.Section = .overview) {
+    init(engine: Engine, preferences: Preferences, actions: AppActions) {
+        self.engine = engine
+        self.preferences = preferences
+        self.actions = actions
+    }
+
+    func show(_ section: DiskSpaceModel.Section = .home) {
         if window == nil { create() }
         model?.section = section
         NSApp.activate()
@@ -28,7 +38,9 @@ final class DiskSpaceWindowController: NSObject, NSWindowDelegate {
         let model = DiskSpaceModel()
         let tools = WindowTools()
         let host = NSHostingController(rootView: DiskSpaceView().environment(model)
-            .environment(tools.network).environment(tools.trash).environment(tools.caches))
+            .environment(tools.network).environment(tools.trash).environment(tools.caches)
+            .environment(engine.store).environment(\.engine, engine)
+            .environment(preferences).environment(actions))
         // O tamanho é da janela (a pessoa redimensiona); o conteúdo se adapta e rola, sem a janela crescer sozinha.
         host.sizingOptions = []
         let window = NSWindow(contentViewController: host)
@@ -48,6 +60,7 @@ final class DiskSpaceWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        engine.demand.remove("window")
         model?.cancel()
         tools?.network.cancel()
         tools?.caches.stopScan()

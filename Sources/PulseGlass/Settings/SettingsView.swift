@@ -2,12 +2,22 @@ import SwiftUI
 import ServiceManagement
 import PulseCore
 
-/// Ajustes numa página só, no estilo dos Ajustes do Sistema: prévia da barra, itens e opções gerais.
+/// Ajustes dentro da janela do PulseGlass, no estilo dos Ajustes do Sistema: prévia da barra, itens e opções gerais.
 struct SettingsView: View {
     @Environment(Preferences.self) private var prefs
     @Environment(MetricsStore.self) private var store
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title: "Ajustes", text: "O que aparece na barra de menus e como o PulseGlass se comporta.")
+                .padding(.horizontal, 28)
+            form.frame(maxWidth: 640, alignment: .leading).padding(.horizontal, 8)
+        }
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var form: some View {
         Form {
             Section {
                 BarPreview()
@@ -19,7 +29,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 720)
+        .scrollContentBackground(.hidden)
     }
 }
 

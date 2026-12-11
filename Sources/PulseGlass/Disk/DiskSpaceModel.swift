@@ -71,7 +71,7 @@ struct Recommendation: Identifiable {
 @MainActor @Observable
 final class DiskSpaceModel {
     enum Phase: Equatable { case idle, scanning, ready }
-    enum Section: Hashable { case overview, explore, network, trash, caches
+    enum Section: Hashable { case home, overview, explore, network, trash, caches, settings
         var isTool: Bool { self == .network || self == .trash || self == .caches }
     }
     enum Mode: Hashable { case navigate, select }
@@ -303,6 +303,12 @@ final class DiskSpaceModel {
     }
 
     var reclaimable: Int64 { recommendations.reduce(0) { $0 + $1.bytes } + trashBytes }
+
+    /// Progresso da análise: 90% pela medição das pastas, 10% pelas etapas das recomendações.
+    var scanProgress: Double {
+        if scanStep.hasPrefix("Procurando") { return 0.9 + 0.1 * recommendationProgress }
+        return min(Double(scannedBytes) / Double(max(volume.used, 1)), 0.99) * 0.9
+    }
 
     // MARK: Explorar
 

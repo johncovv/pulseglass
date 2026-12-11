@@ -64,6 +64,8 @@ struct DiskSpaceView: View {
             DiskSidebar().frame(width: 230)
             Group {
                 switch model.section {
+                case .home: HomeView()
+                case .settings: SettingsView()
                 case .network: NetworkToolView()
                 case .trash: TrashToolView()
                 case .caches: CachesToolView()
@@ -72,7 +74,10 @@ struct DiskSpaceView: View {
                     case .idle: DiskIdleView()
                     case .scanning: DiskScanningView()
                     case .ready:
-                        if model.section == .explore { DiskExploreView() } else { DiskOverviewView() }
+                        VStack(spacing: 0) {
+                            DiskTabs().padding(.horizontal, 28).padding(.bottom, 14)
+                            if model.section == .explore { DiskExploreView() } else { DiskOverviewView() }
+                        }
                     }
                 }
             }
@@ -92,7 +97,7 @@ struct DiskSpaceView: View {
 
     /// Cada ferramenta mede ao abrir e para de medir ao sair.
     private func prepare(_ section: DiskSpaceModel.Section, leaving old: DiskSpaceModel.Section) {
-        if section == .trash { trash.refresh() }
+        if section == .trash || section == .home { trash.refresh() }
         if section == .caches { caches.scan() } else if old == .caches { caches.stopScan() }
     }
 }
@@ -102,24 +107,14 @@ struct DiskSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            header("DISCO")
-            item("Visão geral", "chart.pie", selected: model.section == .overview) { model.section = .overview }
-            item("Explorar", "circle.grid.2x2", selected: model.section == .explore, enabled: model.phase == .ready) { model.section = .explore }
+            item("Início", "house", selected: model.section == .home) { model.section = .home }
             header("FERRAMENTAS")
+            item("Espaço em disco", "chart.pie", selected: model.section == .overview || model.section == .explore) { model.section = .overview }
             item("Teste de rede", "speedometer", selected: model.section == .network) { model.section = .network }
             item("Lixo", "trash", selected: model.section == .trash) { model.section = .trash }
             item("Limpar caches", "sparkles", selected: model.section == .caches) { model.section = .caches }
-            if model.phase == .ready && (!model.recommendations.isEmpty || model.trashBytes > 0) {
-                header("RECOMENDAÇÕES")
-                ForEach(model.recommendations) { rec in
-                    recommendation(rec.title, rec.bytes) { model.review(rec.group) }
-                }
-                if model.trashBytes > 0 { recommendation("Lixo", model.trashBytes) { model.section = .trash } }
-            }
             Spacer()
-            Text("Mail, Mensagens, Safari e backups do iPhone só entram na conta com Acesso Total ao Disco (Ajustes do Sistema › Privacidade e Segurança).")
-                .font(.system(size: 11)).foregroundStyle(DiskStyle.secondary).lineSpacing(2)
-                .padding(12).glassCard(radius: 12)
+            item("Ajustes", "gearshape", selected: model.section == .settings) { model.section = .settings }
         }
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 16)
     }
@@ -142,17 +137,28 @@ struct DiskSidebar: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
     }
+}
 
-    private func recommendation(_ title: String, _ bytes: Int64, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).lineLimit(1)
-                Spacer()
-                Text(Format.disk(bytes)).foregroundStyle(DiskStyle.secondary).monospacedDigit()
-            }
-            .font(.system(size: 13))
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .contentShape(.rect)
+/// Visão geral × mapa, dentro de Espaço em disco (o mapa só existe depois da análise).
+struct DiskTabs: View {
+    @Environment(DiskSpaceModel.self) private var model
+    var body: some View {
+        HStack(spacing: 2) {
+            tab("Visão geral", .overview)
+            tab("Explorar", .explore)
+        }
+        .padding(2)
+        .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 9))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func tab(_ title: String, _ section: DiskSpaceModel.Section) -> some View {
+        let selected = model.section == section
+        return Button { model.section = section } label: {
+            Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                .padding(.horizontal, 14).padding(.vertical, 5)
+                .background(selected ? Color.white.opacity(0.16) : .clear, in: .rect(cornerRadius: 7))
+                .contentShape(.rect(cornerRadius: 7))
         }
         .buttonStyle(.plain)
     }
@@ -188,8 +194,6 @@ struct DiskScanningView: View {
     @Environment(DiskSpaceModel.self) private var model
 
     var body: some View {
-        let used = max(model.volume.used, 1)
-        let fraction = min(Double(model.scannedBytes) / Double(used), 0.99)
         HStack(spacing: 56) {
             BubbleMap(nodes: model.partial, color: model.color(for:), name: model.displayName, isSelected: { _ in false },
                       canSelect: { _ in false }, onTap: { _ in })
@@ -204,11 +208,11 @@ struct DiskScanningView: View {
                     HStack {
                         Text("\(Format.disk(model.scannedBytes)) de ~\(Format.disk(model.volume.used))").monospacedDigit()
                         Spacer()
-                        Text(Format.percent(model.scanStep.hasPrefix("Procurando") ? 0.9 + 0.1 * model.recommendationProgress : fraction * 0.9))
+                        Text(Format.percent(model.scanProgress))
                             .foregroundStyle(DiskStyle.secondary).monospacedDigit()
                     }
                     .font(.system(size: 13))
-                    ProgressView(value: model.home == nil && model.scanStep.hasPrefix("Procurando") ? 0.9 + 0.1 * model.recommendationProgress : fraction * 0.9)
+                    ProgressView(value: model.scanProgress)
                         .progressViewStyle(GradientProgressStyle())
                     Text(model.scanStep).font(.system(size: 12)).foregroundStyle(DiskStyle.tertiary)
                 }

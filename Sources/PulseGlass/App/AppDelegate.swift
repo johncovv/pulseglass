@@ -27,13 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let actions = AppActions()
     let router = PanelRouter()
     private var statusBar: StatusBarController?
-    private var settings: SettingsWindowController?
-    private let diskSpace = DiskSpaceWindowController()
+    private lazy var diskSpace = DiskSpaceWindowController(engine: engine, preferences: preferences, actions: actions)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, router: router)
-        settings = SettingsWindowController(engine: engine, preferences: preferences, actions: actions)
-        actions.openSettings = { [weak self] in self?.settings?.show() }
+        actions.openSettings = { [weak self] in self?.diskSpace.show(.settings) }
         actions.openToolsWindow = { [weak self] section in self?.diskSpace.show(section) }
         engine.start()
         if CommandLine.arguments.contains("--settings") { actions.openSettings() }
@@ -47,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Dev: abre a janela de disco num estado e grava os números das janelas para captura (nada é removido).
     private func diskDemo(state: String, output: String) {
-        let tool: DiskSpaceModel.Section? = ["network": .network, "trash": .trash, "caches": .caches][state]
+        let tool: DiskSpaceModel.Section? = ["network": .network, "trash": .trash, "caches": .caches, "home": .home, "settings": .settings][state]
         diskSpace.show(tool ?? .overview)
         Task {
             guard let model = diskSpace.model else { return }
