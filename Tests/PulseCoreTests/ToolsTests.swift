@@ -52,16 +52,16 @@ struct CleanupTests {
     }
     @Test func catalogOnlyTouchesCachesInsideHome() {
         let home = URL(fileURLWithPath: "/Users/teste")
-        for target in DevCache.catalog {
+        for target in CacheTarget.catalog {
             for url in target.folders(home: home) {
                 #expect(url.path.hasPrefix("/Users/teste/"))
                 #expect(url.path != "/Users/teste/Library/Caches")   // nunca a pasta de caches inteira
             }
         }
-        #expect(Set(DevCache.catalog.map(\.id)).count == DevCache.catalog.count)
+        #expect(Set(CacheTarget.catalog.map(\.id)).count == CacheTarget.catalog.count)
     }
     @Test func parsesUnavailableSimulators() throws {
         let json = #"{"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-17-0": [{"udid": "A", "isAvailable": false}, {"udid": "B", "isAvailable": true}], "x": [{"udid": "C", "isAvailable": false}]}}"#
-        #expect(Set(DevCache.unavailableSimulators(fromJSON: Data(json.utf8))) == ["A", "C"])
+        #expect(Set(CacheTarget.unavailableSimulators(fromJSON: Data(json.utf8))) == ["A", "C"])
     }
 }

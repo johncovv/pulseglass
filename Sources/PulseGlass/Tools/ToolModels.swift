@@ -76,7 +76,7 @@ final class TrashTool {
 @MainActor @Observable
 final class DevCacheCleaner {
     struct Row: Identifiable {
-        var cache: DevCache
+        var cache: CacheTarget
         var bytes: Int64?          // nil = medindo
         var selected = true
         var id: String { cache.id }
@@ -95,7 +95,7 @@ final class DevCacheCleaner {
         freed = nil
         let home = self.home
         // Só aparecem os caches que existem nesta máquina.
-        rows = DevCache.catalog.filter { cache in
+        rows = CacheTarget.catalog.filter { cache in
             if case .folders = cache.kind { return !cache.currentFolders(home: home).isEmpty }
             return FileManager.default.fileExists(atPath: "/Applications/Xcode.app")
         }.map { Row(cache: $0) }

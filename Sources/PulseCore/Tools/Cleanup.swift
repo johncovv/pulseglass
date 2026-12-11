@@ -26,12 +26,17 @@ public enum DiskUsage {
     }
 }
 
-/// Caches de desenvolvimento que as próprias ferramentas recriam quando precisam.
-public struct DevCache: Identifiable, Sendable {
+/// Caches que os próprios apps e ferramentas recriam quando precisam. Só pastas conhecidas, nunca a
+/// `~/Library/Caches` inteira nem pastas de apps sandbox (o macOS pediria permissão para ler dados de outro app).
+public struct CacheTarget: Identifiable, Sendable {
     public enum Kind: Sendable { case folders([String]), unavailableSimulators }
+    public enum Section: Sendable { case apps, development }
     public var id: String
     public var name: String
     public var detail: String
+    public var section: Section
+    /// App que precisa estar fechado para limpar com segurança.
+    public var bundleID: String?
     public var kind: Kind
 
     public func folders(home: URL) -> [URL] {
@@ -39,24 +44,42 @@ public struct DevCache: Identifiable, Sendable {
         return paths.map { home.appendingPathComponent($0) }
     }
 
-    public static let catalog: [DevCache] = [
-        DevCache(id: "derived", name: "Xcode DerivedData", detail: "Builds intermediários; feche o Xcode antes",
-                 kind: .folders(["Library/Developer/Xcode/DerivedData"])),
-        DevCache(id: "simulators", name: "Simuladores indisponíveis", detail: "De versões do iOS que não estão mais instaladas",
-                 kind: .unavailableSimulators),
-        DevCache(id: "simcaches", name: "Caches dos simuladores", detail: "Recriados ao abrir um simulador",
-                 kind: .folders(["Library/Developer/CoreSimulator/Caches"])),
-        DevCache(id: "npm", name: "npm", detail: "Pacotes baixados; o npm baixa de novo quando precisar", kind: .folders([".npm/_cacache"])),
-        DevCache(id: "pnpm", name: "pnpm", detail: "Store de pacotes; projetos já instalados continuam funcionando",
-                 kind: .folders(["Library/pnpm/store", "Library/Caches/pnpm"])),
-        DevCache(id: "yarn", name: "Yarn", detail: "Pacotes baixados", kind: .folders(["Library/Caches/Yarn"])),
-        DevCache(id: "bun", name: "Bun", detail: "Pacotes baixados", kind: .folders([".bun/install/cache"])),
-        DevCache(id: "brew", name: "Homebrew", detail: "Downloads de fórmulas já instaladas", kind: .folders(["Library/Caches/Homebrew"])),
-        DevCache(id: "gradle", name: "Gradle", detail: "Dependências e builds; feche o Android Studio antes", kind: .folders([".gradle/caches"])),
-        DevCache(id: "swiftpm", name: "Swift Package Manager", detail: "Pacotes baixados", kind: .folders(["Library/Caches/org.swift.swiftpm"])),
-        DevCache(id: "cocoapods", name: "CocoaPods", detail: "Pods baixados", kind: .folders(["Library/Caches/CocoaPods"])),
-        DevCache(id: "pip", name: "pip", detail: "Pacotes Python baixados", kind: .folders(["Library/Caches/pip"])),
-        DevCache(id: "go", name: "Go", detail: "Cache de build", kind: .folders(["Library/Caches/go-build"])),
+    private static func app(_ id: String, _ name: String, _ detail: String, _ bundleID: String, _ paths: [String]) -> CacheTarget {
+        CacheTarget(id: id, name: name, detail: detail, section: .apps, bundleID: bundleID, kind: .folders(paths))
+    }
+
+    private static func dev(_ id: String, _ name: String, _ detail: String, _ paths: [String], bundleID: String? = nil) -> CacheTarget {
+        CacheTarget(id: id, name: name, detail: detail, section: .development, bundleID: bundleID, kind: .folders(paths))
+    }
+
+    public static let catalog: [CacheTarget] = [
+        app("chrome", "Google Chrome", "Cache do navegador", "com.google.Chrome", ["Library/Caches/Google/Chrome"]),
+        app("edge", "Microsoft Edge", "Cache do navegador", "com.microsoft.edgemac", ["Library/Caches/Microsoft Edge"]),
+        app("brave", "Brave", "Cache do navegador", "com.brave.Browser", ["Library/Caches/BraveSoftware"]),
+        app("firefox", "Firefox", "Cache do navegador", "org.mozilla.firefox", ["Library/Caches/Firefox"]),
+        app("spotify", "Spotify", "Músicas em cache; baixa de novo ao tocar", "com.spotify.client",
+            ["Library/Caches/com.spotify.client", "Library/Application Support/Spotify/PersistentCache"]),
+        app("slack", "Slack", "Cache de mensagens e imagens", "com.tinyspeck.slackmacgap",
+            ["Library/Application Support/Slack/Cache", "Library/Application Support/Slack/Code Cache",
+             "Library/Application Support/Slack/Service Worker/CacheStorage"]),
+        app("discord", "Discord", "Cache de mensagens e imagens", "com.hnc.Discord",
+            ["Library/Application Support/discord/Cache", "Library/Application Support/discord/Code Cache"]),
+        app("vscode", "Visual Studio Code", "Cache do editor", "com.microsoft.VSCode",
+            ["Library/Application Support/Code/Cache", "Library/Application Support/Code/CachedData"]),
+        dev("derived", "Xcode DerivedData", "Builds intermediários", ["Library/Developer/Xcode/DerivedData"], bundleID: "com.apple.dt.Xcode"),
+        CacheTarget(id: "simulators", name: "Simuladores indisponíveis", detail: "De versões do iOS que não estão mais instaladas",
+                    section: .development, bundleID: nil, kind: .unavailableSimulators),
+        dev("simcaches", "Caches dos simuladores", "Recriados ao abrir um simulador", ["Library/Developer/CoreSimulator/Caches"]),
+        dev("npm", "npm", "Pacotes baixados", [".npm/_cacache"]),
+        dev("pnpm", "pnpm", "Store de pacotes; projetos instalados continuam funcionando", ["Library/pnpm/store", "Library/Caches/pnpm"]),
+        dev("yarn", "Yarn", "Pacotes baixados", ["Library/Caches/Yarn"]),
+        dev("bun", "Bun", "Pacotes baixados", [".bun/install/cache"]),
+        dev("brew", "Homebrew", "Downloads de fórmulas instaladas", ["Library/Caches/Homebrew"]),
+        dev("gradle", "Gradle", "Dependências e builds", [".gradle/caches"], bundleID: "com.google.android.studio"),
+        dev("swiftpm", "Swift Package Manager", "Pacotes baixados", ["Library/Caches/org.swift.swiftpm"]),
+        dev("cocoapods", "CocoaPods", "Pods baixados", ["Library/Caches/CocoaPods"]),
+        dev("pip", "pip", "Pacotes Python baixados", ["Library/Caches/pip"]),
+        dev("go", "Go", "Cache de build", ["Library/Caches/go-build"]),
     ]
 
     public static func unavailableSimulators(fromJSON data: Data) -> [String] {
