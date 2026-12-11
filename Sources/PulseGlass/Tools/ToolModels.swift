@@ -111,7 +111,8 @@ final class CacheCleaner {
                 for row in self?.rows ?? [] {
                     let cache = row.cache
                     group.addTask(priority: .utility) {
-                        (cache.id, cache.currentFolders(home: home).reduce(0) { $0 + DiskScanner.size(of: $1) })
+                        // Só o que apagar libera de fato (hardlinks da store do pnpm continuam nos projetos).
+                        (cache.id, cache.currentFolders(home: home).reduce(0) { $0 + DiskUsage.allocatedSize(of: $1) })
                     }
                 }
                 for await (id, bytes) in group {
@@ -132,6 +133,14 @@ final class CacheCleaner {
     }
 
     func clean() {
+        guard !isCleaning else { return }
+        // O app pode ter sido aberto depois da medição: confere de novo agora.
+        for i in rows.indices {
+            if let id = rows[i].cache.bundleID, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+                rows[i].appIsOpen = true
+                rows[i].selected = false
+            }
+        }
         let chosen = rows.filter(\.selected)
         let total = chosen.compactMap(\.bytes).reduce(0, +)
         let home = self.home

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// O que pode ser removido. Tudo o mais aparece só para leitura.
@@ -6,9 +7,12 @@ public enum RemovalPolicy {
     static let protectedTopLevel: Set<String> = ["Desktop", "Documents", "Downloads", "Library", "Pictures", "Movies",
                                                  "Music", "Public", "Applications", ".Trash"]
 
+    static let libraryMarkers = [".photoslibrary", ".musiclibrary", ".imovielibrary", ".fcpbundle", ".lrcat", ".lrlibrary", ".tvlibrary"]
+
     public static func canRemove(_ path: String, home: String) -> Bool {
         let path = (path as NSString).standardizingPath
-        guard !path.contains(".photoslibrary") else { return false }      // biblioteca do Fotos: só pelo app Fotos
+        // Bibliotecas de apps de mídia (Fotos, Música, iMovie, Final Cut, Lightroom): só pelo próprio app.
+        guard !libraryMarkers.contains(where: path.contains), !path.hasPrefix(home + "/Music/Music") else { return false }
         if path.hasPrefix("/Applications/") {
             let rest = path.dropFirst("/Applications/".count)
             return path.hasSuffix(".app") && !rest.contains("/")
@@ -25,6 +29,12 @@ public enum RemovalPolicy {
 }
 
 public enum Remover {
+    /// Mesmo volume que `reference` (não remove nada de discos externos ou montagens dentro da pasta pessoal).
+    public static func sameVolume(_ url: URL, as reference: URL) -> Bool {
+        var a = stat(), b = stat()
+        return lstat(url.path, &a) == 0 && lstat(reference.path, &b) == 0 && a.st_dev == b.st_dev
+    }
+
     /// Move para o Lixo. Devolve o que não deu para mover.
     public static func trash(_ urls: [URL]) -> [URL] {
         urls.filter { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) == nil }

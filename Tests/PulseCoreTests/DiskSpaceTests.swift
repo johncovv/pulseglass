@@ -122,6 +122,10 @@ struct RemovalPolicyTests {
         #expect(!RemovalPolicy.canRemove("/Users/teste/Pictures/Photos Library.photoslibrary", home: home))
         #expect(!RemovalPolicy.canRemove("/Users/teste/Pictures/Photos Library.photoslibrary/originals", home: home))
         #expect(!RemovalPolicy.canRemove("/System/Library", home: home))
+        #expect(!RemovalPolicy.canRemove("/Users/teste/Music/Music", home: home))
+        #expect(!RemovalPolicy.canRemove("/Users/teste/Movies/iMovie Library.imovielibrary", home: home))
+        #expect(!RemovalPolicy.canRemove("/Users/teste/Movies/Projeto.fcpbundle/x", home: home))
+        #expect(!RemovalPolicy.canRemove("/Users/teste/Pictures/Lightroom/Catalogo.lrcat", home: home))
         #expect(!RemovalPolicy.canRemove("/Users/outro/Documents/x", home: home))
     }
     @Test func appsAreRemovableOnlyAsWholeBundles() {
@@ -143,8 +147,9 @@ struct RecommendationTests {
         let old = now.addingTimeInterval(-100 * 86_400), recent = now.addingTimeInterval(-5 * 86_400)
         #expect(OldDownloads.isCandidate(name: "foto.jpg", lastUse: old, now: now))
         #expect(!OldDownloads.isCandidate(name: "foto.jpg", lastUse: recent, now: now))
-        #expect(OldDownloads.isCandidate(name: "App.dmg", lastUse: recent, now: now))
-        #expect(OldDownloads.isCandidate(name: "Instalador.PKG", lastUse: recent, now: now))
+        #expect(!OldDownloads.isCandidate(name: "App.dmg", lastUse: now.addingTimeInterval(-86_400), now: now))   // baixado ontem: ainda pode ser usado
+        #expect(OldDownloads.isCandidate(name: "App.dmg", lastUse: recent.addingTimeInterval(-3 * 86_400), now: now))
+        #expect(OldDownloads.isCandidate(name: "Instalador.PKG", lastUse: old, now: now))
         #expect(!OldDownloads.isCandidate(name: ".DS_Store", lastUse: old, now: now))
     }
     @Test func appsUnusedForThreeMonths() {
@@ -154,10 +159,22 @@ struct RecommendationTests {
     }
     @Test func readsIPhoneBackupInfo() throws {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        let info = try #require(IPhoneBackups.info(from: ["Device Name": "iPhone da Ana", "Last Backup Date": date]))
+        let info = try #require(IPhoneBackups.info(from: ["Device Name": "iPhone da Ana", "Last Backup Date": date, "Target Identifier": "UDID-1"]))
         #expect(info.device == "iPhone da Ana")
+        #expect(info.identifier == "UDID-1")
         #expect(info.date == date)
         #expect(IPhoneBackups.info(from: [:]) == nil)
+    }
+    @Test func newestBackupIsPerDeviceIdentifierNotName() {
+        let old = Date(timeIntervalSince1970: 1_000), new = Date(timeIntervalSince1970: 2_000)
+        let a = URL(fileURLWithPath: "/b/a"), b = URL(fileURLWithPath: "/b/b"), c = URL(fileURLWithPath: "/b/c")
+        let items = [
+            IPhoneBackups.Item(url: a, info: .init(device: "iPhone", identifier: "1", date: old), size: 1, isNewest: false),
+            IPhoneBackups.Item(url: b, info: .init(device: "iPhone", identifier: "1", date: new), size: 1, isNewest: false),
+            IPhoneBackups.Item(url: c, info: .init(device: "iPhone", identifier: "2", date: old), size: 1, isNewest: false),
+        ]
+        let marked = IPhoneBackups.markNewest(items)
+        #expect(marked.filter(\.isNewest).map(\.url) == [b, c])
     }
 }
 

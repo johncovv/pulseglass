@@ -163,7 +163,14 @@ public enum DiskScanner {
         guard let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else {
             return scan(root, skip: skipped, minKeep: minKeep, links: links, progress: progress)
         }
-        let roots = entries.filter { !skipped.contains($0.path) }
+        // Volumes montados dentro da pasta (OrbStack, sshfs, Google Drive antigo) ficam de fora, como o FTS_XDEV faria.
+        var rootStat = stat()
+        let rootDevice = lstat(root.path, &rootStat) == 0 ? rootStat.st_dev : nil
+        let roots = entries.filter { url in
+            guard !skipped.contains(url.path) else { return false }
+            var st = stat()
+            return rootDevice == nil || (lstat(url.path, &st) == 0 && st.st_dev == rootDevice)
+        }
         var children: [DiskNode] = []
         await withTaskGroup(of: DiskNode?.self) { group in
             var next = 0

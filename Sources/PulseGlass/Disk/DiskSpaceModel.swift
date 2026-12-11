@@ -36,7 +36,7 @@ struct RemovalItem: Identifiable, Hashable {
             }
         }
         /// Arquivos que só existem no Mac da pessoa: pedem cuidado extra ao apagar de vez.
-        var isPersonal: Bool { self == .marked || self == .downloads }
+        var isPersonal: Bool { self == .marked || self == .downloads || self == .backups }
     }
 
     var url: URL
@@ -45,6 +45,8 @@ struct RemovalItem: Identifiable, Hashable {
     var size: Int64
     var group: Group
     var preselected = true
+    /// App que precisa estar fechado (caches); conferido de novo na hora de remover.
+    var bundleID: String? = nil
     var id: String { url.path }
 }
 
@@ -88,7 +90,17 @@ final class DiskSpaceModel {
         var personalCount: Int { chosen.filter(\.group.isPersonal).count }
     }
 
-    struct Outcome: Equatable { var bytes: Int64; var count: Int; var failed: Int; var how: How }
+    struct Outcome: Equatable {
+        var bytes: Int64
+        var count: Int
+        var failed: Int = 0
+        /// Apps (ou donos de cache) abertos na hora de remover: ficaram de fora.
+        var skippedOpen: Int = 0
+        /// Apagados só em parte (arquivos bloqueados dentro da pasta).
+        var partial: Int = 0
+        var how: How
+        var emptiedTrash = false
+    }
 
     private(set) var phase: Phase = .idle
     var section: Section = .overview
@@ -104,6 +116,8 @@ final class DiskSpaceModel {
     private(set) var recommendations: [Recommendation] = []
     private(set) var trashItems = 0
     private(set) var trashBytes: Int64 = 0
+    /// Movido para o Lixo nesta sessão: continua ocupando o disco, então não pode virar "Sistema".
+    private var movedToTrash: Int64 = 0
 
     // Explorar
     private(set) var path: [String] = []
@@ -151,9 +165,10 @@ final class DiskSpaceModel {
             guard !Task.isCancelled, let self, let tree else { return }
             self.scanStep = "Procurando o que dá para liberar…"
             let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path })
-            let recs = await Task.detached(priority: .userInitiated) {
+            let search = Task.detached(priority: .userInitiated) {
                 Self.findRecommendations(home: home, applications: appsTree, running: running)
-            }.value
+            }
+            let recs = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
             guard !Task.isCancelled else { return }
             self.home = tree
             self.applications = appsTree
@@ -164,6 +179,7 @@ final class DiskSpaceModel {
             self.scannedAt = .now
             self.path = [tree.path]
             self.selection = []
+            self.movedToTrash = 0
             self.recomputeCategories()
             self.phase = .ready
         }
@@ -193,7 +209,7 @@ final class DiskSpaceModel {
         let library = size(["Library"])
         let apps = applications?.size ?? 0
         let other = max(0, home.size - media - documents - downloads - library)
-        let system = max(0, volume.used - home.size - apps)
+        let system = max(0, volume.used - home.size - apps - movedToTrash)
         categories = [
             DiskCategory(name: "Fotos e vídeos", color: .pink, bytes: media),
             DiskCategory(name: "Dados de apps", color: .purple, bytes: library),
@@ -228,9 +244,10 @@ final class DiskSpaceModel {
 
         if let applications {
             let apps = UnusedApps.find(in: applications, running: running, now: now).map { item in
+                // Sem data de uso (Spotlight desligado, app usado só por linha de comando): aparece, mas desmarcado.
                 RemovalItem(url: item.url, name: item.url.deletingPathExtension().lastPathComponent,
-                            detail: item.lastUsed.map { "Aberto pela última vez em \($0.formatted(dateFormat))" } ?? "Nunca aberto",
-                            size: item.size, group: .apps)
+                            detail: item.lastUsed.map { "Aberto pela última vez em \($0.formatted(dateFormat))" } ?? "Sem registro de uso",
+                            size: item.size, group: .apps, preselected: item.lastUsed != nil)
             }
             if !apps.isEmpty {
                 recs.append(Recommendation(group: .apps, title: "Apps sem uso", symbol: "square.grid.2x2",
@@ -253,9 +270,10 @@ final class DiskSpaceModel {
         let caches: [RemovalItem] = CacheTarget.catalog.flatMap { target -> [RemovalItem] in
             if let id = target.bundleID, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty { return [] }
             return target.folders(home: home).compactMap { url in
-                let size = DiskScanner.size(of: url)
+                // Só o que apagar libera de fato (a store do pnpm divide arquivos com os projetos por hardlink).
+                let size = DiskUsage.allocatedSize(of: url)
                 guard size >= 50_000_000 else { return nil }
-                return RemovalItem(url: url, name: target.name, detail: target.detail, size: size, group: .caches)
+                return RemovalItem(url: url, name: target.name, detail: target.detail, size: size, group: .caches, bundleID: target.bundleID)
             }
         }
         if !caches.isEmpty {
@@ -337,10 +355,25 @@ final class DiskSpaceModel {
     }
 
     func perform() {
-        guard let review, !review.chosen.isEmpty else { return }
-        let items = review.chosen.filter { RemovalPolicy.canRemove($0.url.path, home: homeURL.path) }
+        guard !isRemoving, let review, !review.chosen.isEmpty else { return }
+        let home = homeURL
+        // Confere de novo na hora: regra de remoção, mesmo volume e apps abertos agora (não na hora da análise).
+        let running = NSWorkspace.shared.runningApplications
+        let openPaths = Set(running.compactMap { $0.bundleURL?.path })
+        let openIDs = Set(running.compactMap(\.bundleIdentifier))
+        let allowed = review.chosen.filter { item in
+            RemovalPolicy.canRemove(item.url.path, home: home.path)
+                && (!item.url.path.hasPrefix(home.path + "/") || Remover.sameVolume(item.url, as: home))
+        }
+        let isOpen: (RemovalItem) -> Bool = { item in
+            openPaths.contains(item.url.path) || item.bundleID.map(openIDs.contains) == true
+        }
+        let items = allowed.filter { !isOpen($0) }
+        let skippedOpen = allowed.count - items.count
+        let refused = review.chosen.count - allowed.count
         let how = review.how
         isRemoving = true
+        confirmingDelete = false
         Task { [weak self] in
             let failed = await Task.detached(priority: .userInitiated) {
                 how == .trash ? Remover.trash(items.map(\.url)) : Remover.delete(items.map(\.url))
@@ -348,6 +381,7 @@ final class DiskSpaceModel {
             guard let self else { return }
             let failedPaths = Set(failed.map(\.path))
             let done = items.filter { !failedPaths.contains($0.url.path) }
+            let partial = failed.filter { FileManager.default.fileExists(atPath: $0.path) && how == .delete }.count
             let paths = done.map(\.url.path)
             self.home = self.home?.removing(paths)
             self.applications = self.applications?.removing(paths)
@@ -360,13 +394,15 @@ final class DiskSpaceModel {
             if let current = self.path.last, paths.contains(where: { current == $0 || current.hasPrefix($0 + "/") }) {
                 self.path = [self.home?.path ?? self.homeURL.path]
             }
+            let bytes = done.reduce(0) { $0 + $1.size }
+            if how == .trash { self.movedToTrash += bytes }
             self.volume = Self.readVolume()
             self.recomputeCategories()
             self.isRemoving = false
             self.confirmingDelete = false
             self.review = nil
-            self.outcome = Outcome(bytes: done.reduce(0) { $0 + $1.size }, count: done.count,
-                                   failed: items.count - done.count + (review.chosen.count - items.count), how: how)
+            self.outcome = Outcome(bytes: bytes, count: done.count, failed: items.count - done.count - partial + refused,
+                                   skippedOpen: skippedOpen, partial: partial, how: how)
             if how == .trash { self.refreshTrash() }
         }
     }
@@ -375,7 +411,10 @@ final class DiskSpaceModel {
         Task { [weak self] in
             let ok = await Task.detached(priority: .userInitiated) { Trash.empty() }.value
             guard let self else { return }
-            if ok { self.outcome = Outcome(bytes: self.trashBytes, count: self.trashItems, failed: 0, how: .delete) }
+            if ok {
+                self.outcome = Outcome(bytes: self.trashBytes, count: self.trashItems, how: .delete, emptiedTrash: true)
+                self.movedToTrash = 0
+            }
             self.volume = Self.readVolume()
             self.refreshTrash()
         }

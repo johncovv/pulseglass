@@ -24,6 +24,7 @@ struct ReviewSheet: View {
             .background(Palette.rgb(0x252233))
             .environment(\.colorScheme, .dark)
             .overlay { if model.isRemoving { removingOverlay } }
+            .interactiveDismissDisabled(model.isRemoving)
             .sheet(isPresented: $model.confirmingDelete) { ConfirmDeleteSheet().environment(model) }
         }
     }
@@ -128,12 +129,13 @@ struct ReviewSheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancelar") { model.review = nil }.buttonStyle(GradientButtonStyle(prominent: false)).keyboardShortcut(.cancelAction)
+                    .disabled(model.isRemoving)
                 if review.how == .trash {
                     Button("Mover \(Format.disk(review.total)) para o Lixo") { model.perform() }
-                        .buttonStyle(GradientButtonStyle()).disabled(review.chosen.isEmpty)
+                        .buttonStyle(GradientButtonStyle()).disabled(review.chosen.isEmpty || model.isRemoving)
                 } else {
                     Button("Apagar \(Format.disk(review.total)) de vez…") { model.confirmingDelete = true }
-                        .buttonStyle(GradientButtonStyle(role: .destructive)).disabled(review.chosen.isEmpty)
+                        .buttonStyle(GradientButtonStyle(role: .destructive)).disabled(review.chosen.isEmpty || model.isRemoving)
                 }
             }
         }
@@ -219,7 +221,7 @@ struct ConfirmDeleteSheet: View {
                     .buttonStyle(GradientButtonStyle()).keyboardShortcut(.defaultAction)
                 Button { model.perform() } label: { Text("Apagar de vez").frame(maxWidth: .infinity) }
                     .buttonStyle(GradientButtonStyle(role: understood ? .destructive : nil, prominent: understood))
-                    .disabled(!understood)
+                    .disabled(!understood || model.isRemoving)
                     .opacity(understood ? 1 : 0.5)
             }
             Text("Cancelar é o botão padrão: Enter não apaga nada.").font(.system(size: 11)).foregroundStyle(DiskStyle.tertiary)

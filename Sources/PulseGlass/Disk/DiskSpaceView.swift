@@ -387,8 +387,9 @@ struct OutcomeBanner: View {
     var body: some View {
         if let outcome = model.outcome {
             HStack(spacing: 10) {
-                Image(systemName: outcome.failed > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(outcome.failed > 0 ? .orange : .green)
+                let warn = outcome.failed + outcome.partial + outcome.skippedOpen > 0
+                Image(systemName: warn ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(warn ? .orange : .green)
                 Text(text(outcome)).font(.system(size: 13))
                 Button { model.outcome = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                     .buttonStyle(.plain).foregroundStyle(DiskStyle.secondary)
@@ -402,9 +403,12 @@ struct OutcomeBanner: View {
     }
 
     private func text(_ o: DiskSpaceModel.Outcome) -> String {
+        if o.emptiedTrash { return "Lixo esvaziado." }
         var s = o.how == .trash
             ? "\(o.count) \(o.count == 1 ? "item movido" : "itens movidos") para o Lixo (\(Format.disk(o.bytes))). O espaço volta ao esvaziar o Lixo."
             : "\(Format.disk(o.bytes)) liberados."
+        if o.skippedOpen > 0 { s += " \(o.skippedOpen) \(o.skippedOpen == 1 ? "estava aberto e ficou" : "estavam abertos e ficaram") de fora." }
+        if o.partial > 0 { s += " \(o.partial) só em parte (arquivos bloqueados); analise de novo para atualizar." }
         if o.failed > 0 { s += " \(o.failed) não \(o.failed == 1 ? "pôde" : "puderam") ser removidos." }
         return s
     }
