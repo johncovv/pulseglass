@@ -33,7 +33,7 @@ gh release create "$TAG" "$ZIP" --repo "$REPO" --title "PulseGlass $VERSION" --g
 brew install --cask johncovv/tap/pulseglass
 \`\`\`
 
-Já instalado? \`brew upgrade --cask pulseglass\`. Sem Homebrew: baixe o zip abaixo e siga o [README](https://github.com/$REPO#instalar).
+Já instalado? \`brew upgrade --cask pulseglass\`. Sem Homebrew: baixe o zip abaixo e veja [como liberar a primeira abertura no macOS](https://github.com/$REPO#aviso-do-macos-na-primeira-abertura).
 
 Requer Mac com chip Apple (M1 ou mais novo) e macOS 14 ou mais novo.
 NOTES
