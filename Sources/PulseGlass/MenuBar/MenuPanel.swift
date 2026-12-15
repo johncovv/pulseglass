@@ -252,7 +252,8 @@ struct Ring: View {
                                             startAngle: .degrees(0), endAngle: .degrees(360 * fill)),
                             style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.smooth, value: fraction)
+                // Sem animação: com o menu aberto os valores mudam a cada segundo e a animação
+                // redesenhava o painel quadro a quadro (~30% de CPU contra ~5% sem ela).
                 Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
                     .minimumScaleFactor(0.7).lineLimit(1).padding(.horizontal, 7)
             }

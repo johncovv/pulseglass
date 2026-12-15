@@ -40,6 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--disk-demo"), i + 2 < CommandLine.arguments.count {
             diskDemo(state: CommandLine.arguments[i + 1], output: CommandLine.arguments[i + 2])
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--bench-panel"), i + 1 < CommandLine.arguments.count {
+            benchPanel(seconds: Double(CommandLine.arguments[i + 1]) ?? 30)
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             snapshot(to: CommandLine.arguments[i + 1])
         }
@@ -107,6 +110,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             try? await Task.sleep(for: .seconds(2))
             try? diskSpace.windowNumbers.map(String.init).joined(separator: " ").write(toFile: output, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Dev: painel do menu vivo numa janela fora da tela, coletando como com o menu aberto, e sai (mede CPU).
+    private func benchPanel(seconds: Double) {
+        engine.demand.set("menu", metrics: Set(Metric.allCases), fast: true)
+        let host = NSHostingView(rootView: MenuPanel().environment(engine.store).environment(preferences)
+            .environment(router).environment(actions))
+        host.frame.size = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: -3000), size: host.frame.size),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFrontRegardless()
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            NSApp.terminate(nil)
         }
     }
 
