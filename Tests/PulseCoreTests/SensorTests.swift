@@ -15,16 +15,37 @@ struct SensorClassifierTests {
         #expect(SMCDecoding.decode(type: "ioft", bytes: [1, 2, 3]) == nil)
     }
     @Test func classifiesM5ProKeys() {
-        #expect(SensorClassifier.group(for: "Tp0C") == .cpu)
-        #expect(SensorClassifier.group(for: "Te05") == .cpu)
-        #expect(SensorClassifier.group(for: "Ts0G") == .cpu)
-        #expect(SensorClassifier.group(for: "Ts0P") == nil)     // apoio de pulso
-        #expect(SensorClassifier.group(for: "Tg1I") == .gpu)
-        #expect(SensorClassifier.group(for: "TG0B") == nil)
-        #expect(SensorClassifier.group(for: "Tm0y") == .soc)
-        #expect(SensorClassifier.group(for: "TH0a") == .ssd)
-        #expect(SensorClassifier.group(for: "TB1T") == .battery)
-        #expect(SensorClassifier.group(for: "TaLP") == nil)
+        #expect(SensorClassifier.group(for: "Tp0C", generation: 5) == .cpu)
+        #expect(SensorClassifier.group(for: "Te05", generation: 5) == .cpu)
+        #expect(SensorClassifier.group(for: "Ts0G", generation: 5) == .cpu)
+        #expect(SensorClassifier.group(for: "Ts0P", generation: 5) == nil)     // apoio de pulso
+        #expect(SensorClassifier.group(for: "Tg1I", generation: 5) == .gpu)
+        #expect(SensorClassifier.group(for: "TfC0", generation: 5) == nil)
+        #expect(SensorClassifier.group(for: "TG0B", generation: 5) == nil)
+        #expect(SensorClassifier.group(for: "Tm0y", generation: 5) == .soc)
+        #expect(SensorClassifier.group(for: "TH0a", generation: 5) == .ssd)
+        #expect(SensorClassifier.group(for: "TB1T", generation: 5) == .battery)
+        #expect(SensorClassifier.group(for: "TaLP", generation: 5) == nil)
+    }
+    @Test func classifiesOlderChips() {
+        // M1/M2: Tp = CPU, Tg = GPU
+        #expect(SensorClassifier.group(for: "Tp09", generation: 1) == .cpu)
+        #expect(SensorClassifier.group(for: "Tp1h", generation: 2) == .cpu)
+        #expect(SensorClassifier.group(for: "Tg0f", generation: 2) == .gpu)
+        // M3: núcleos de desempenho e GPU em Tf
+        #expect(SensorClassifier.group(for: "Te05", generation: 3) == .cpu)
+        #expect(SensorClassifier.group(for: "Tf04", generation: 3) == .cpu)
+        #expect(SensorClassifier.group(for: "Tf4E", generation: 3) == .cpu)
+        #expect(SensorClassifier.group(for: "Tf14", generation: 3) == .gpu)
+        #expect(SensorClassifier.group(for: "Tf2A", generation: 3) == .gpu)
+        // Antes do M5, Ts.. é superfície do notebook, não CPU
+        #expect(SensorClassifier.group(for: "Ts0S", generation: 4) == nil)
+    }
+    @Test func chipGenerationFromBrand() {
+        #expect(SystemInfo.chipGeneration(brand: "Apple M1") == 1)
+        #expect(SystemInfo.chipGeneration(brand: "Apple M3 Pro") == 3)
+        #expect(SystemInfo.chipGeneration(brand: "Apple M12 Max") == 12)
+        #expect(SystemInfo.chipGeneration(brand: "Intel(R) Core(TM) i9") == .max)
     }
     @Test func discardsOutOfRange() {
         let groups = SensorClassifier.aggregate([.cpu: [50, 60, -306783232, 0, 200], .gpu: [0]])

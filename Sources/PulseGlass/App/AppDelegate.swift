@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         actions.openSettings = { [weak self] in self?.diskSpace.show(.settings) }
         actions.openToolsWindow = { [weak self] section in self?.diskSpace.show(section) }
         engine.start()
+        warnIfNotInstalled()
         if CommandLine.arguments.contains("--settings") { actions.openSettings() }
         if let i = CommandLine.arguments.firstIndex(of: "--disk-demo"), i + 2 < CommandLine.arguments.count {
             diskDemo(state: CommandLine.arguments[i + 1], output: CommandLine.arguments[i + 2])
@@ -41,6 +42,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             snapshot(to: CommandLine.arguments[i + 1])
         }
+    }
+
+    /// Aberto direto do Downloads (o macOS roda uma cópia temporária) ou de um disco montado: abrir ao
+    /// iniciar sessão e o Acesso Total ao Disco não ficam valendo. Pede para mover para Aplicativos.
+    private func warnIfNotInstalled() {
+        let path = Bundle.main.bundlePath
+        guard path.contains("/AppTranslocation/") || path.hasPrefix("/Volumes/") else { return }
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "Mova o PulseGlass para Aplicativos"
+        alert.informativeText = "Arraste o PulseGlass para a pasta Aplicativos no Finder e abra de novo por lá. "
+            + "Aberto daqui, ele não consegue abrir sozinho ao ligar o Mac nem guardar as permissões."
+        alert.addButton(withTitle: "Sair")
+        alert.addButton(withTitle: "Continuar assim")
+        if alert.runModal() == .alertFirstButtonReturn { NSApp.terminate(nil) }
     }
 
     /// Dev: abre a janela de disco num estado e grava os números das janelas para captura (nada é removido).

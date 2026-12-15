@@ -1,6 +1,29 @@
+# Build
 .build/
 build/
 *.app
-.DS_Store
+*.zip
+*.dmg
+
+# Xcode / SwiftPM
 .swiftpm/
+xcuserdata/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+
+# Planejamento e anotações locais (não vão para o repositório público)
 .superpowers/
+.claude/
+docs/superpowers/
+docs/plans/
+
+# Segredos
+.env
+.env.*
+*.p12
+*.cer
+*.mobileprovision
+
+# Sistema
+.DS_Store

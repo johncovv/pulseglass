@@ -20,7 +20,7 @@ public enum MetricSummary {
         case .cpu: s.cpu.map { Thresholds.usage($0.total) } ?? .normal
         case .gpu: s.gpu.map { Thresholds.usage($0.utilization) } ?? .normal
         case .memory: s.memory.map { Thresholds.pressure($0.pressure) } ?? .normal
-        case .sensors: s.sensors?.headline.map(Thresholds.temperature) ?? .normal
+        case .sensors: s.sensors?.headline.map { Thresholds.temperature($0) } ?? .normal
         case .battery: s.battery.map { Thresholds.health($0.health) } ?? .normal
         case .disk, .network: .normal
         }

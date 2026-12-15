@@ -47,9 +47,9 @@ pulseglass/
 │     └─ DesignSystem/           componentes glass reutilizáveis
 ├─ Tests/PulseCoreTests/
 ├─ scripts/bundle.sh             swift build -c release → PulseGlass.app (assinatura ad-hoc)
-├─ docs/superpowers/{specs,plans}/
-├─ docs/wiki/                    documentação de uso e arquitetura
-└─ .github/workflows/ci.yml      apenas workflow_dispatch (nunca roda sozinho)
+├─ scripts/release.sh            versão nova: release no GitHub + cask do Homebrew
+├─ docs/design.md                este documento
+└─ README.md                     instalação e uso
 ```
 
 ## 3. Coleta de dados (PulseCore)

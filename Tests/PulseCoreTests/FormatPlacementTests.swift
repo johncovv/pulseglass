@@ -18,9 +18,12 @@ struct FormatTests {
     }
     @Test func minutes() { #expect(Format.minutes(534) == "8h54") ; #expect(Format.minutes(45) == "45 min") }
     @Test func levels() {
-        #expect(Thresholds.temperature(60) == .normal)
-        #expect(Thresholds.temperature(80) == .warning)
-        #expect(Thresholds.temperature(90) == .critical)
+        #expect(Thresholds.temperature(60, fanless: false) == .normal)
+        #expect(Thresholds.temperature(80, fanless: false) == .warning)
+        #expect(Thresholds.temperature(90, fanless: false) == .critical)
+        #expect(Thresholds.temperature(80, fanless: true) == .normal)
+        #expect(Thresholds.temperature(90, fanless: true) == .warning)
+        #expect(Thresholds.temperature(100, fanless: true) == .critical)
         #expect(Thresholds.usage(0.95) == .critical)
         #expect(Thresholds.health(0.75) == .warning)
         #expect(Thresholds.pressure(.critical) == .critical)

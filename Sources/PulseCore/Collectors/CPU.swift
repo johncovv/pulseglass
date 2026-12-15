@@ -1,4 +1,5 @@
 import Darwin
+import IOKit
 import Foundation
 
 public struct CoreTicks: Sendable, Equatable {
@@ -10,8 +11,9 @@ public struct CoreTicks: Sendable, Equatable {
 
 public struct CPUClusterLayout: Sendable, Equatable {
     public var name: String
-    public var count: Int
-    public init(name: String, count: Int) { self.name = name; self.count = count }
+    /// IDs lógicos dos núcleos deste tipo.
+    public var cores: [Int]
+    public init(name: String, cores: [Int]) { self.name = name; self.cores = cores }
 }
 
 public enum CPUMath {
@@ -25,26 +27,65 @@ public enum CPUMath {
     }
 
     public static func clusters(usages: [Double], layout: [CPUClusterLayout]) -> [CPUReading.Cluster] {
-        var start = 0
-        return layout.compactMap { cluster in
-            let end = min(start + cluster.count, usages.count)
-            defer { start = end }
-            guard end > start else { return nil }
-            let slice = usages[start..<end]
-            return .init(name: cluster.name, usage: slice.reduce(0, +) / Double(slice.count))
+        layout.compactMap { cluster in
+            let values = cluster.cores.filter(usages.indices.contains).map { usages[$0] }
+            guard !values.isEmpty else { return nil }
+            return .init(name: cluster.name, usage: values.reduce(0, +) / Double(values.count))
         }
+    }
+
+    /// Junta os núcleos de cada tipo do device tree ("P", "M", "E", do mais rápido ao mais econômico)
+    /// a um perflevel (0 = mais rápido). `nil` se as contagens não baterem.
+    public static func layout(clusterTypes: [Int: String], levels: [(name: String, count: Int)]) -> [CPUClusterLayout]? {
+        let rank = ["P": 0, "M": 1, "E": 2]
+        let types = Set(clusterTypes.values).sorted { (rank[$0] ?? 9, $0) < (rank[$1] ?? 9, $1) }
+        guard types.count == levels.count else { return nil }
+        let layout = zip(types, levels).map { type, level in
+            CPUClusterLayout(name: level.name, cores: clusterTypes.filter { $0.value == type }.keys.sorted())
+        }
+        guard zip(layout, levels).allSatisfy({ $0.cores.count == $1.count }) else { return nil }
+        // Mesma ordem dos IDs lógicos (o tipo com o núcleo 0 primeiro), como o macOS lista.
+        return layout.sorted { ($0.cores.first ?? 0) < ($1.cores.first ?? 0) }
     }
 }
 
 public enum CPUTopology {
-    /// Os IDs lógicos começam pelo perflevel de índice mais alto (ex.: M5 Pro: Performance 0–9, Super 10–14).
+    /// Tipo de cada núcleo lido do hardware; se faltar, assume os IDs em blocos a partir do perflevel
+    /// de índice mais alto (ex.: M5 Pro: Performance 0–9, Super 10–14). Chips Ultra intercalam os blocos.
     public static func layout() -> [CPUClusterLayout] {
-        let levels = Int(Sysctl.value("hw.nperflevels", Int32.self) ?? 0)
-        guard levels > 0 else { return [] }
-        return (0..<levels).reversed().compactMap { i in
-            guard let count = Sysctl.value("hw.perflevel\(i).logicalcpu", Int32.self) else { return nil }
-            return CPUClusterLayout(name: Sysctl.string("hw.perflevel\(i).name") ?? "Cluster \(i)", count: Int(count))
+        let count = Int(Sysctl.value("hw.nperflevels", Int32.self) ?? 0)
+        let levels = (0..<count).compactMap { i -> (name: String, count: Int)? in
+            guard let n = Sysctl.value("hw.perflevel\(i).logicalcpu", Int32.self) else { return nil }
+            return (Sysctl.string("hw.perflevel\(i).name") ?? "Cluster \(i)", Int(n))
         }
+        if let layout = CPUMath.layout(clusterTypes: clusterTypes(), levels: levels) { return layout }
+        var start = 0
+        return levels.reversed().map { level in
+            defer { start += level.count }
+            return CPUClusterLayout(name: level.name, cores: Array(start..<start + level.count))
+        }
+    }
+
+    /// `IODeviceTree:/cpus/*`: "logical-cpu-id" → "cluster-type" ("E", "M", "P").
+    static func clusterTypes() -> [Int: String] {
+        let cpus = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/cpus")
+        guard cpus != 0 else { return [:] }
+        defer { IOObjectRelease(cpus) }
+        var iterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(cpus, kIODeviceTreePlane, &iterator) == KERN_SUCCESS else { return [:] }
+        defer { IOObjectRelease(iterator) }
+        var result: [Int: String] = [:]
+        while case let cpu = IOIteratorNext(iterator), cpu != 0 {
+            defer { IOObjectRelease(cpu) }
+            func property(_ key: String) -> Any? {
+                IORegistryEntryCreateCFProperty(cpu, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+            }
+            guard let id = (property("logical-cpu-id") as? NSNumber)?.intValue,
+                  let type = (property("cluster-type") as? Data).map({ String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }),
+                  !type.isEmpty else { continue }
+            result[id] = type
+        }
+        return result
     }
 
     private static let host = mach_host_self()

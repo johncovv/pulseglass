@@ -109,7 +109,10 @@ struct TemperatureModule: View {
     var body: some View {
         let s = store.sensors
         Module(title: "Temperaturas", symbol: "thermometer.medium") {
-            ForEach([SensorGroup.cpu, .gpu, .soc, .ssd], id: \.self) { group in row(group, s?.groups[group]) }
+            // Antes da 1ª leitura mostra todas; depois só as que este Mac tem (varia por chip).
+            ForEach([SensorGroup.cpu, .gpu, .soc, .ssd].filter { s == nil || s?.groups[$0] != nil }, id: \.self) { group in
+                row(group, s?.groups[group])
+            }
             if s == nil || !(s?.fans.isEmpty ?? true) {
                 InfoRow(label: "Ventoinhas", value: s.flatMap { MetricSummary.fanSummary($0.fans) } ?? "—")
             }

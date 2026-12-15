@@ -34,7 +34,11 @@ public enum Format {
 
 public enum Thresholds {
     public static func usage(_ f: Double) -> Level { f < 0.7 ? .normal : f < 0.9 ? .warning : .critical }
-    public static func temperature(_ c: Double) -> Level { c < 70 ? .normal : c < 85 ? .warning : .critical }
+    /// Sem ventoinha (MacBook Air) o chip trabalha 15 °C mais quente por projeto antes de reduzir o ritmo.
+    public static func temperature(_ c: Double, fanless: Bool = !SystemInfo.hasFans) -> Level {
+        let t = fanless ? c - 15 : c
+        return t < 70 ? .normal : t < 85 ? .warning : .critical
+    }
     public static func health(_ h: Double) -> Level { h >= 0.8 ? .normal : h >= 0.7 ? .warning : .critical }
     public static func pressure(_ p: MemoryPressure) -> Level {
         switch p { case .normal: .normal; case .warning: .warning; case .critical: .critical }

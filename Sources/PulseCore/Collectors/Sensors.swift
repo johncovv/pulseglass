@@ -1,11 +1,15 @@
 public enum SensorClassifier {
-    /// Tabela de prefixos de chaves SMC (Apple Silicon). Ajuste aqui ao suportar outro chip.
-    public static func group(for key: String) -> SensorGroup? {
+    /// Tabela de prefixos de chaves SMC por geração do Apple Silicon. Ajuste aqui ao suportar outro chip.
+    /// M1/M2/M4: Tp/Te = CPU, Tg = GPU. M3: Tf0x/Tf4x = CPU, Tf1x/Tf2x = GPU. M5: também Ts0x = CPU.
+    public static func group(for key: String, generation: Int = SystemInfo.chipGeneration) -> SensorGroup? {
         let k = Array(key)
         guard k.count == 4, k[0] == "T" else { return nil }
         switch (k[1], k[2]) {
         case ("p", _), ("e", _): return .cpu
-        case ("s", let c) where c.isNumber && k[3] != "P": return .cpu
+        case ("f", "0"), ("f", "4"): return generation == 3 ? .cpu : nil
+        case ("f", "1"), ("f", "2"): return generation == 3 ? .gpu : nil
+        // Ts..P é o apoio de pulso; antes do M5, Ts.. são sensores de superfície, não da CPU.
+        case ("s", let c) where c.isNumber && k[3] != "P": return generation >= 5 ? .cpu : nil
         case ("g", _): return .gpu
         case ("m", _): return .soc
         case ("H", _): return .ssd

@@ -1,12 +1,15 @@
 #!/bin/bash
-# Gera build/PulseGlass.app (release, assinatura ad-hoc). --install copia para ~/Applications.
+# Gera build/PulseGlass.app (release, Apple Silicon, assinatura ad-hoc).
+# --install copia para ~/Applications. A versão vem de VERSION (o release.sh passa) ou da última tag.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release --product PulseGlass
+swift build -c release --arch arm64 --product PulseGlass
 APP=build/PulseGlass.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
-cp "$(swift build -c release --show-bin-path)/PulseGlass" "$APP/Contents/MacOS/PulseGlass"
-VERSION=$(git describe --tags --always 2>/dev/null || echo 0.1.0)
+cp "$(swift build -c release --arch arm64 --show-bin-path)/PulseGlass" "$APP/Contents/MacOS/PulseGlass"
+VERSION=${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}
+VERSION=${VERSION:-0.0.0}
+BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -17,8 +20,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>PulseGlass</string>
   <key>CFBundleExecutable</key><string>PulseGlass</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>${VERSION}</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${BUILD}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>O PulseGlass pede ao Finder para esvaziar o Lixo quando você usa a ferramenta Esvaziar Lixo.</string>
@@ -26,7 +29,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$APP"
-echo "OK: $APP"
+echo "OK: $APP ($VERSION, build $BUILD)"
 if [[ "${1:-}" == "--install" ]]; then
   mkdir -p ~/Applications
   pkill -x PulseGlass 2>/dev/null || true
