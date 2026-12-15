@@ -83,7 +83,7 @@ struct DiskSpaceView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.top, 40)
+        .padding(.top, 14)
         .foregroundStyle(.white)
         .background(DiskBackground().ignoresSafeArea())
         .overlay(alignment: .top) { OutcomeBanner().padding(.top, 10) }
@@ -107,7 +107,6 @@ struct DiskSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            brand
             item("Início", "house", selected: model.section == .home) { model.section = .home }
             header("FERRAMENTAS")
             item("Espaço em disco", "chart.pie", selected: model.section == .overview || model.section == .explore) { model.section = .overview }
@@ -116,17 +115,9 @@ struct DiskSidebar: View {
             item("Limpar caches", "sparkles", selected: model.section == .caches) { model.section = .caches }
             Spacer()
             item("Ajustes", "gearshape", selected: model.section == .settings) { model.section = .settings }
+            PulseGlassBrand().padding(.horizontal, 12).padding(.top, 14)
         }
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 16)
-    }
-
-    /// Ícone do app (vem do bundle) e o nome, no topo da barra lateral.
-    private var brand: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
-            Text("PulseGlass").font(.system(size: 14, weight: .semibold))
-        }
-        .padding(.horizontal, 8).padding(.bottom, 12)
     }
 
     private func header(_ title: String) -> some View {
@@ -445,5 +436,19 @@ struct OutcomeBanner: View {
         if o.partial > 0 { s += " \(o.partial) só em parte (arquivos bloqueados); analise de novo para atualizar." }
         if o.failed > 0 { s += " \(o.failed) não \(o.failed == 1 ? "pôde" : "puderam") ser removidos." }
         return s
+    }
+}
+
+/// Rodapé da barra lateral: marca sem placa, nome e versão, discretos.
+struct PulseGlassBrand: View {
+    var body: some View {
+        HStack(spacing: 7) {
+            PulseGlassMark().frame(width: 16, height: 16)
+            Text("PulseGlass").font(.system(size: 12, weight: .semibold))
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                Text(version).font(.system(size: 11)).foregroundStyle(DiskStyle.tertiary).monospacedDigit()
+            }
+        }
+        .foregroundStyle(DiskStyle.secondary)
     }
 }
