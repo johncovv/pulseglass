@@ -74,7 +74,7 @@ cask "pulseglass" do
   zap trash: "~/Library/Preferences/dev.pulseglass.app.plist"
 end
 CASK
-brew style --cask "$TAP_DIR/Casks/pulseglass.rb" || fail "o cask não passou no brew style (a release já foi criada; corrija e publique o tap à mão)"
+brew style "$TAP_DIR/Casks/pulseglass.rb" || fail "o cask não passou no brew style (a release já foi criada; corrija e publique o tap à mão)"
 git -C "$TAP_DIR" add Casks/pulseglass.rb
 git -C "$TAP_DIR" commit -q -m "pulseglass $VERSION"
 git -C "$TAP_DIR" push -q
