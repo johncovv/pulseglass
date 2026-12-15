@@ -65,6 +65,7 @@ struct DiskSpaceView: View {
             Group {
                 switch model.section {
                 case .home: HomeView()
+                case .processes: ProcessesView()
                 case .settings: SettingsView()
                 case .network: NetworkToolView()
                 case .trash: TrashToolView()
@@ -108,6 +109,7 @@ struct DiskSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             item("Início", "house", selected: model.section == .home) { model.section = .home }
+            item("Processamento", "cpu", selected: model.section == .processes) { model.section = .processes }
             header("FERRAMENTAS")
             item("Espaço em disco", "chart.pie", selected: model.section == .overview || model.section == .explore) { model.section = .overview }
             item("Teste de rede", "speedometer", selected: model.section == .network) { model.section = .network }

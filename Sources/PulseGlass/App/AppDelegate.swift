@@ -68,13 +68,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Dev: abre a janela de disco num estado e grava os números das janelas para captura (nada é removido).
     private func diskDemo(state: String, output: String) {
-        let tool: DiskSpaceModel.Section? = ["network": .network, "trash": .trash, "caches": .caches, "home": .home, "settings": .settings][state]
+        let tool: DiskSpaceModel.Section? = ["network": .network, "trash": .trash, "caches": .caches, "home": .home, "settings": .settings, "processes": .processes, "processes-list": .processes][state]
+        ProcessTable.demoExpandFirst = state == "processes-list"
+        ProcessesView.demoOpenList = state == "processes-list"
         diskSpace.show(tool ?? .overview)
         Task {
             guard let model = diskSpace.model else { return }
             if let tool {
                 if tool == .network { diskSpace.tools?.network.start() }
-                try? await Task.sleep(for: .seconds(tool == .network ? 9 : 4))
+                try? await Task.sleep(for: .seconds(tool == .network ? 9 : tool == .processes ? 12 : 4))
                 try? diskSpace.windowNumbers.map(String.init).joined(separator: " ").write(toFile: output, atomically: true, encoding: .utf8)
                 return
             }

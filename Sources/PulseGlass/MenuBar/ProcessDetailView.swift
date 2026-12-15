@@ -154,6 +154,12 @@ struct ProcessDetailView: View {
                     .font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
             }
             Spacer()
+            if detail == .cpu {
+                Button { actions.openTool(.processes) } label: {
+                    Label("Ver núcleos", systemImage: "square.grid.3x3").font(.caption).foregroundStyle(.tint)
+                }
+                .buttonStyle(.plain)
+            }
             Button { actions.openActivityMonitor() } label: {
                 Label("Monitor de Atividade", systemImage: "arrow.up.forward.app").font(.caption).foregroundStyle(.tint)
             }

@@ -3,7 +3,8 @@
 # PulseGlass
 
 Monitor do Mac na barra de menus: CPU, GPU, memória, temperaturas, ventoinhas, bateria, disco e rede.
-Também tem ferramentas para liberar espaço (análise do disco, Lixo, caches de apps e de desenvolvimento)
+Na janela do app, a tela de Processamento mostra o uso de cada núcleo no último minuto (mapa de calor)
+e os apps e processos que mais usam CPU, memória, GPU e disco. Também tem ferramentas para liberar espaço (análise do disco, Lixo, caches de apps e de desenvolvimento)
 e um teste de velocidade da internet.
 
 ## Requisitos

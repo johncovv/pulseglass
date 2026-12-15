@@ -21,14 +21,17 @@ public struct ProcessCounters: Sendable, Equatable {
     public var pid: Int32
     public var start: UInt64          // início do processo: distingue um pid reaproveitado
     public var app: AppIdentity
+    /// Nome do executável ("Spotify Helper (Renderer)"); o app agrupa vários.
+    public var name: String
     public var memory: UInt64         // footprint físico (o "Memória" do Monitor de Atividade)
     public var cpuNanos: UInt64
     public var diskRead: UInt64
     public var diskWritten: UInt64
     public var gpuNanos: UInt64
-    public init(pid: Int32, start: UInt64, app: AppIdentity, memory: UInt64 = 0, cpuNanos: UInt64 = 0,
+    public init(pid: Int32, start: UInt64, app: AppIdentity, name: String? = nil, memory: UInt64 = 0, cpuNanos: UInt64 = 0,
                 diskRead: UInt64 = 0, diskWritten: UInt64 = 0, gpuNanos: UInt64 = 0) {
-        self.pid = pid; self.start = start; self.app = app; self.memory = memory; self.cpuNanos = cpuNanos
+        self.pid = pid; self.start = start; self.app = app; self.name = name ?? app.name
+        self.memory = memory; self.cpuNanos = cpuNanos
         self.diskRead = diskRead; self.diskWritten = diskWritten; self.gpuNanos = gpuNanos
     }
 }
@@ -52,6 +55,24 @@ public struct AppUsage: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Uso de um processo só (o modo "Processos" da janela).
+public struct ProcessUsage: Sendable, Equatable, Identifiable {
+    public var pid: Int32
+    public var name: String
+    public var app: AppIdentity
+    public var memory: UInt64
+    public var cpu: Double            // fração da máquina inteira
+    public var gpu: Double
+    public var diskRead: Double
+    public var diskWrite: Double
+    public var id: Int32 { pid }
+    public init(pid: Int32, name: String, app: AppIdentity, memory: UInt64 = 0, cpu: Double = 0, gpu: Double = 0,
+                diskRead: Double = 0, diskWrite: Double = 0) {
+        self.pid = pid; self.name = name; self.app = app; self.memory = memory
+        self.cpu = cpu; self.gpu = gpu; self.diskRead = diskRead; self.diskWrite = diskWrite
+    }
+}
+
 public enum ProcessNaming {
     /// Agrupa pelo `.app` mais externo do caminho (helpers do Chrome/Teams contam como o app); senão, o nome do executável.
     public static func app(forPath path: String) -> AppIdentity? {
@@ -70,22 +91,50 @@ public enum ProcessMath {
 
     /// Soma por app; taxas só para processos presentes nas duas amostras (mesmo pid e mesmo início).
     public static func usage(previous: [ProcessCounters], current: [ProcessCounters], seconds: Double, cores: Int) -> [AppUsage] {
+        apps(processes(previous: previous, current: current, seconds: seconds, cores: cores))
+    }
+
+    /// Uso de cada processo; quem não estava na amostra anterior (ou reaproveitou o pid) aparece só com a memória.
+    public static func processes(previous: [ProcessCounters], current: [ProcessCounters], seconds: Double, cores: Int) -> [ProcessUsage] {
         let before = Dictionary(previous.map { (Key(pid: $0.pid, start: $0.start), $0) }, uniquingKeysWith: { a, _ in a })
         let window = max(seconds, 1e-9) * 1e9
-        var apps: [AppIdentity: AppUsage] = [:]
-        for c in current {
-            var app = apps[c.app] ?? AppUsage(name: c.app.name, bundlePath: c.app.bundlePath, processes: 0)
-            app.processes += 1
-            app.memory += c.memory
+        return current.map { c in
+            var usage = ProcessUsage(pid: c.pid, name: c.name, app: c.app, memory: c.memory)
             if let p = before[Key(pid: c.pid, start: c.start)] {
-                app.cpu += delta(p.cpuNanos, c.cpuNanos) / window / Double(max(cores, 1))
-                app.gpu += delta(p.gpuNanos, c.gpuNanos) / window
-                app.diskRead += delta(p.diskRead, c.diskRead) / seconds
-                app.diskWrite += delta(p.diskWritten, c.diskWritten) / seconds
+                usage.cpu = delta(p.cpuNanos, c.cpuNanos) / window / Double(max(cores, 1))
+                usage.gpu = delta(p.gpuNanos, c.gpuNanos) / window
+                usage.diskRead = delta(p.diskRead, c.diskRead) / seconds
+                usage.diskWrite = delta(p.diskWritten, c.diskWritten) / seconds
             }
-            apps[c.app] = app
+            return usage
+        }
+    }
+
+    /// Junta os processos de cada app.
+    public static func apps(_ processes: [ProcessUsage]) -> [AppUsage] {
+        var apps: [AppIdentity: AppUsage] = [:]
+        for p in processes {
+            var app = apps[p.app] ?? AppUsage(name: p.app.name, bundlePath: p.app.bundlePath, processes: 0)
+            app.processes += 1
+            app.memory += p.memory
+            app.cpu += p.cpu
+            app.gpu += p.gpu
+            app.diskRead += p.diskRead
+            app.diskWrite += p.diskWrite
+            apps[p.app] = app
         }
         return Array(apps.values)
+    }
+
+    /// Soma o tempo de GPU (lido à parte, por pid) nos contadores; clientes de GPU que não deu para
+    /// ler (processos do sistema) entram só com a GPU.
+    public static func merging(gpu: [ProcessCounters], into counters: [ProcessCounters]) -> [ProcessCounters] {
+        var result = counters
+        let index = Dictionary(counters.enumerated().map { ($1.pid, $0) }, uniquingKeysWith: { a, _ in a })
+        for g in gpu {
+            if let i = index[g.pid] { result[i].gpuNanos += g.gpuNanos } else { result.append(g) }
+        }
+        return result
     }
 
     /// Os maiores consumidores do recurso, já filtrados e ordenados.
@@ -147,7 +196,8 @@ public struct ProcessCollector {
     private var previous: [ProcessCounters]?
     private var previousAt: ContinuousClock.Instant?
     private var previousDetail: ProcessDetail?
-    private var names: [Int32: (start: UInt64, app: AppIdentity?)] = [:]
+    private var names: [Int32: (start: UInt64, app: AppIdentity?, name: String)] = [:]
+    private var previousTable: (counters: [ProcessCounters], at: ContinuousClock.Instant)?
     private let cores = max(ProcessInfo.processInfo.activeProcessorCount, 1)
     private static let timebase: Double = {
         var info = mach_timebase_info_data_t()
@@ -171,6 +221,16 @@ public struct ProcessCollector {
         return ProcessMath.usage(previous: previous, current: current, seconds: seconds, cores: cores)
     }
 
+    /// Todos os processos com CPU, memória, disco e GPU (a janela de Processamento). `nil` na 1ª amostra.
+    public mutating func sampleTable(at now: ContinuousClock.Instant) -> [ProcessUsage]? {
+        let current = ProcessMath.merging(gpu: readGPU(), into: readProcesses())
+        defer { previousTable = (current, now) }
+        guard let previousTable else { return nil }
+        let seconds = (now - previousTable.at).seconds
+        guard seconds > 0 else { return nil }
+        return ProcessMath.processes(previous: previousTable.counters, current: current, seconds: seconds, cores: cores)
+    }
+
     private mutating func readProcesses() -> [ProcessCounters] {
         var pids = [pid_t](repeating: 0, count: 8192)
         let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
@@ -182,10 +242,10 @@ public struct ProcessCollector {
             let ok = withUnsafeMutablePointer(to: &info) {
                 $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
             }
-            guard ok == 0, let app = identity(pid, start: info.ri_proc_start_abstime) else { continue }
+            guard ok == 0, let (app, name) = identity(pid, start: info.ri_proc_start_abstime) else { continue }
             seen.insert(pid)
             result.append(ProcessCounters(
-                pid: pid, start: info.ri_proc_start_abstime, app: app, memory: info.ri_phys_footprint,
+                pid: pid, start: info.ri_proc_start_abstime, app: app, name: name, memory: info.ri_phys_footprint,
                 cpuNanos: UInt64(Double(info.ri_user_time &+ info.ri_system_time) * Self.timebase),
                 diskRead: info.ri_diskio_bytesread, diskWritten: info.ri_diskio_byteswritten))
         }
@@ -195,19 +255,23 @@ public struct ProcessCollector {
 
     private mutating func readGPU() -> [ProcessCounters] {
         GPUClients.read().map { client in
-            let app = identity(client.pid, start: 0) ?? AppIdentity(name: client.name, bundlePath: nil)
-            return ProcessCounters(pid: client.pid, start: 0, app: app, gpuNanos: client.nanos)
+            let known = identity(client.pid, start: 0)
+            return ProcessCounters(pid: client.pid, start: 0, app: known?.app ?? AppIdentity(name: client.name, bundlePath: nil),
+                                   name: known?.name ?? client.name, gpuNanos: client.nanos)
         }
     }
 
-    /// Caminho → app, guardado por pid para não refazer a cada amostra.
-    private mutating func identity(_ pid: Int32, start: UInt64) -> AppIdentity? {
-        if let cached = names[pid], cached.start == start { return cached.app }
-        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+    /// Caminho → app e nome do executável, guardados por pid para não refazer a cada amostra.
+    private mutating func identity(_ pid: Int32, start: UInt64) -> (app: AppIdentity, name: String)? {
+        // A GPU não sabe o início do processo (0): vale o que a leitura dos processos já guardou.
+        if let cached = names[pid], cached.start == start || start == 0 { return cached.app.map { ($0, cached.name) } }
+        var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
         let length = proc_pidpath(pid, &path, UInt32(path.count))
-        let app = length > 0 ? ProcessNaming.app(forPath: String(cString: path)) : nil
-        names[pid] = (start, app)
-        return app
+        let full = length > 0 ? String(decoding: path.prefix(Int(length)), as: UTF8.self) : ""
+        let app = ProcessNaming.app(forPath: full)
+        let name = (full as NSString).lastPathComponent
+        names[pid] = (start, app, name)
+        return app.map { ($0, name) }
     }
 }
 
@@ -218,4 +282,5 @@ public actor ProcessSampler {
     public func sample(_ detail: ProcessDetail) -> [AppUsage]? {
         collector.sample(detail, at: .now).map { ProcessMath.top($0, for: detail) }
     }
+    public func table() -> [ProcessUsage]? { collector.sampleTable(at: .now) }
 }

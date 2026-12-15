@@ -47,6 +47,38 @@ struct ProcessMathTests {
         #expect(apps.first?.gpu == 0.5)
     }
 
+    @Test func perProcessRatesKeepExecutableName() {
+        let prev = [ProcessCounters(pid: 7, start: 1, app: .init(name: "Spotify", bundlePath: "/Applications/Spotify.app"),
+                                    name: "Spotify Helper (Renderer)", cpuNanos: 0)]
+        let cur = [ProcessCounters(pid: 7, start: 1, app: .init(name: "Spotify", bundlePath: "/Applications/Spotify.app"),
+                                   name: "Spotify Helper (Renderer)", memory: 42, cpuNanos: 3_000_000_000)]
+        let p = ProcessMath.processes(previous: prev, current: cur, seconds: 2, cores: 2).first
+        #expect(p?.name == "Spotify Helper (Renderer)")
+        #expect(p?.app.name == "Spotify")
+        #expect(p?.cpu == 0.75)           // 1,5 núcleo de 2
+        #expect(p?.memory == 42)
+    }
+
+    @Test func appsSumTheirProcesses() {
+        let a = AppIdentity(name: "A", bundlePath: nil)
+        let apps = ProcessMath.apps([ProcessUsage(pid: 1, name: "a1", app: a, memory: 10, cpu: 0.1),
+                                     ProcessUsage(pid: 2, name: "a2", app: a, memory: 5, cpu: 0.2, gpu: 0.3)])
+        #expect(apps.count == 1)
+        #expect(apps.first?.processes == 2)
+        #expect(apps.first?.memory == 15)
+        #expect(abs((apps.first?.cpu ?? 0) - 0.3) < 1e-12)
+        #expect(apps.first?.gpu == 0.3)
+    }
+
+    @Test func gpuMergesByPidAndKeepsSystemClients() {
+        let merged = ProcessMath.merging(gpu: [c(1, "A", gpu: 500), c(99, "WindowServer", gpu: 800)],
+                                         into: [c(1, "A", cpu: 10), c(2, "B")])
+        #expect(merged.count == 3)
+        #expect(merged.first { $0.pid == 1 }?.gpuNanos == 500)
+        #expect(merged.first { $0.pid == 1 }?.cpuNanos == 10)
+        #expect(merged.first { $0.pid == 99 }?.name == "WindowServer")
+    }
+
     @Test func memoryTopKeepsAppsFrom300MB() {
         let mb: UInt64 = 1_048_576
         let apps = [AppUsage(name: "small", memory: 299 * mb), AppUsage(name: "big", memory: 2_000 * mb),
@@ -101,5 +133,17 @@ struct AppUsageIdentityTests {
         let bundled = AppUsage(name: "PulseGlass", bundlePath: "/Applications/PulseGlass.app")
         let loose = AppUsage(name: "PulseGlass", bundlePath: nil)
         #expect(bundled.id != loose.id)
+    }
+}
+
+struct ProcessTableLiveTests {
+    @Test func tableNeedsTwoSamplesThenListsThisProcess() async throws {
+        var c = ProcessCollector()
+        let clock = ContinuousClock()
+        #expect(c.sampleTable(at: clock.now) == nil)
+        try await Task.sleep(for: .milliseconds(200))
+        let rows = c.sampleTable(at: clock.now) ?? []
+        #expect(rows.contains { $0.pid == ProcessInfo.processInfo.processIdentifier })
+        #expect(rows.allSatisfy { !$0.name.isEmpty })
     }
 }

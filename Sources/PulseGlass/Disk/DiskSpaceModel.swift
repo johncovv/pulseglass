@@ -71,7 +71,7 @@ struct Recommendation: Identifiable {
 @MainActor @Observable
 final class DiskSpaceModel {
     enum Phase: Equatable { case idle, scanning, ready }
-    enum Section: Hashable { case home, overview, explore, network, trash, caches, settings
+    enum Section: Hashable { case home, processes, overview, explore, network, trash, caches, settings
         var isTool: Bool { self == .network || self == .trash || self == .caches }
     }
     enum Mode: Hashable { case navigate, select }

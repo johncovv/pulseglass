@@ -92,12 +92,18 @@ private struct StatCard<Visual: View>: View {
 
 private struct CPUCard: View {
     @Environment(MetricsStore.self) private var store
+    @Environment(DiskSpaceModel.self) private var model
     var body: some View {
         let cpu = store.cpu
-        StatCard(title: "CPU", symbol: "cpu", color: .blue, value: cpu.map { Format.percent($0.total) } ?? "–",
-                 detail: cpu.map { $0.clusters.map { "\($0.name) \(Format.percent($0.usage))" }.joined(separator: " · ") } ?? "Lendo…") {
-            LiveLine(values: store.history(.cpu).values, current: cpu?.total, color: .blue, line: Palette.rgb(0x64D2FF))
+        Button { model.section = .processes } label: {
+            StatCard(title: "CPU", symbol: "cpu", color: .blue, value: cpu.map { Format.percent($0.total) } ?? "–",
+                     detail: cpu.map { $0.clusters.map { "\($0.name) \(Format.percent($0.usage))" }.joined(separator: " · ") } ?? "Lendo…") {
+                LiveLine(values: store.history(.cpu).values, current: cpu?.total, color: .blue, line: Palette.rgb(0x64D2FF))
+            }
+            .contentShape(.rect(cornerRadius: 16))
         }
+        .buttonStyle(.plain)
+        .help("Ver núcleos e processos")
     }
 }
 
