@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var diskSpace = DiskSpaceWindowController(engine: engine, preferences: preferences, actions: actions)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = MainMenu.make()
         statusBar = StatusBarController(engine: engine, preferences: preferences, actions: actions, router: router)
         actions.openSettings = { [weak self] in self?.diskSpace.show(.settings) }
         actions.openToolsWindow = { [weak self] section in self?.diskSpace.show(section) }
@@ -43,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             snapshot(to: CommandLine.arguments[i + 1])
         }
     }
+
+    /// ⌘, (menu principal): abre os Ajustes na janela.
+    @objc func showSettings() { actions.openSettings() }
 
     /// Aberto direto do Downloads (o macOS roda uma cópia temporária) ou de um disco montado: abrir ao
     /// iniciar sessão e o Acesso Total ao Disco não ficam valendo. Pede para mover para Aplicativos.
