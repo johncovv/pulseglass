@@ -1,0 +1,13 @@
+<!-- PulseGlass: marca solta, uma cor (currentColor), fundo transparente. Mesma geometria do ícone. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="184 184 656 656" width="656" height="656">
+  <defs>
+    <mask id="pulse">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <path d="M330 430 H430 L470 345 L530 520 L570 430 H694" fill="none" stroke="#000" stroke-width="40" stroke-linejoin="round" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g mask="url(#pulse)">
+    <path d="M512 400 L792 575 L512 750 L232 575 Z" fill="none" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/>
+    <path d="M512 255 L792 430 L512 605 L232 430 Z" fill="currentColor" fill-opacity=".7" stroke="currentColor" stroke-width="34" stroke-linejoin="round"/>
+  </g>
+</svg>

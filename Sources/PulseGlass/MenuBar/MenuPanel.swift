@@ -56,6 +56,8 @@ struct MenuPanel: View {
         return Ring(fraction: fraction ?? 0, color: level.color(default: color),
                     value: MetricSummary.value(for: metric, in: store, unit: prefs.temperatureUnit),
                     label: metric == .sensors ? "Temp." : metric.title, chevron: chevron)
+            // Respiro para o fundo do hover não encostar no anel nem no rótulo.
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity)
     }
 }
@@ -241,9 +243,10 @@ struct Ring: View {
     var body: some View {
         let fill = min(max(fraction, 0.005), 1)
         VStack(spacing: 6) {
+            // O traço fica dentro do quadro (inset de meio traço): nada vaza para fora de 62 × 62.
             ZStack {
-                Circle().stroke(Color.primary.opacity(0.09), lineWidth: 6)
-                Circle()
+                Circle().inset(by: 3).stroke(Color.primary.opacity(0.09), lineWidth: 6)
+                Circle().inset(by: 3)
                     .trim(from: 0, to: fill)
                     .stroke(AngularGradient(colors: Palette.colors(color), center: .center,
                                             startAngle: .degrees(0), endAngle: .degrees(360 * fill)),
@@ -253,7 +256,7 @@ struct Ring: View {
                 Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
                     .minimumScaleFactor(0.7).lineLimit(1).padding(.horizontal, 7)
             }
-            .frame(width: 58, height: 58)
+            .frame(width: 62, height: 62)
             HStack(spacing: 2) {
                 Text(label)
                 if chevron { Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold)).foregroundStyle(.tertiary) }

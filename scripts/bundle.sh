@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release --arch arm64 --product PulseGlass
 APP=build/PulseGlass.app
-rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # gerado por scripts/icons.sh
 cp "$(swift build -c release --arch arm64 --show-bin-path)/PulseGlass" "$APP/Contents/MacOS/PulseGlass"
 VERSION=${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}
 VERSION=${VERSION:-0.0.0}
@@ -19,6 +20,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>dev.pulseglass.app</string>
   <key>CFBundleName</key><string>PulseGlass</string>
   <key>CFBundleExecutable</key><string>PulseGlass</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${BUILD}</string>

@@ -1,0 +1,23 @@
+<!-- PulseGlass: ícone do macOS (placa 824 em 1024, raio 185,4). Mestre de scripts/icons.sh.
+     Plano isométrico translúcido com o pulso vazado sobre a camada de baixo, numa placa de vidro escuro. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#25262c"/>
+      <stop offset=".55" stop-color="#0f1013"/>
+      <stop offset="1" stop-color="#08080a"/>
+    </linearGradient>
+    <mask id="pulse">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <path d="M330 430 H430 L470 345 L530 520 L570 430 H694" fill="none" stroke="#000" stroke-width="40" stroke-linejoin="round" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185.4" fill="url(#plate)"/>
+  <rect x="102" y="102" width="820" height="820" rx="183.4" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="4"/>
+  <g transform="translate(512 512) scale(.74) translate(-512 -512)">
+    <g mask="url(#pulse)">
+      <path d="M512 400 L792 575 L512 750 L232 575 Z" fill="none" stroke="#fcfcfc" stroke-width="34" stroke-linejoin="round"/>
+      <path d="M512 255 L792 430 L512 605 L232 430 Z" fill="#fcfcfc" fill-opacity=".78" stroke="#fcfcfc" stroke-width="34" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

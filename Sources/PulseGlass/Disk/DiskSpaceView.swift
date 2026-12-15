@@ -107,6 +107,7 @@ struct DiskSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            brand
             item("Início", "house", selected: model.section == .home) { model.section = .home }
             header("FERRAMENTAS")
             item("Espaço em disco", "chart.pie", selected: model.section == .overview || model.section == .explore) { model.section = .overview }
@@ -117,6 +118,15 @@ struct DiskSidebar: View {
             item("Ajustes", "gearshape", selected: model.section == .settings) { model.section = .settings }
         }
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 16)
+    }
+
+    /// Ícone do app (vem do bundle) e o nome, no topo da barra lateral.
+    private var brand: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
+            Text("PulseGlass").font(.system(size: 14, weight: .semibold))
+        }
+        .padding(.horizontal, 8).padding(.bottom, 12)
     }
 
     private func header(_ title: String) -> some View {

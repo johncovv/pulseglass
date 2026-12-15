@@ -1,3 +1,5 @@
+<img src="assets/pulseglass-appicon-256.png" width="128" alt="Ícone do PulseGlass">
+
 # PulseGlass
 
 Monitor do Mac na barra de menus: CPU, GPU, memória, temperaturas, ventoinhas, bateria, disco e rede.
@@ -89,6 +91,7 @@ Precisa do Xcode 26 ou das Command Line Tools com Swift 6.2.
 ```sh
 swift test                      # testes
 scripts/bundle.sh --install     # gera e instala em ~/Applications
+scripts/icons.sh --render       # depois de editar assets/pulseglass-appicon.svg (precisa do Chrome)
 scripts/release.sh 0.2.0        # publica a versão: tag, release no GitHub e cask do Homebrew
 ```
 
