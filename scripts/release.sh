@@ -50,7 +50,7 @@ cask "pulseglass" do
 
   url "https://github.com/$REPO/releases/download/v#{version}/PulseGlass-#{version}.zip"
   name "PulseGlass"
-  desc "Monitor do Mac na barra de menus com ferramentas para liberar espaço"
+  desc "Monitor de sistema na barra de menus com ferramentas para liberar espaço"
   homepage "https://github.com/$REPO"
 
   livecheck do
@@ -59,13 +59,14 @@ cask "pulseglass" do
   end
 
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "PulseGlass.app"
 
   # O app não é notarizado pela Apple: sem isto o macOS bloqueia a primeira abertura.
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/PulseGlass.app"]
+  preflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "PulseGlass.app"],
+                          chdir: ".", writable_paths: ["PulseGlass.app"]
   end
 
   uninstall quit: "dev.pulseglass.app"
@@ -73,6 +74,7 @@ cask "pulseglass" do
   zap trash: "~/Library/Preferences/dev.pulseglass.app.plist"
 end
 CASK
+brew style --cask "$TAP_DIR/Casks/pulseglass.rb" || fail "o cask não passou no brew style (a release já foi criada; corrija e publique o tap à mão)"
 git -C "$TAP_DIR" add Casks/pulseglass.rb
 git -C "$TAP_DIR" commit -q -m "pulseglass $VERSION"
 git -C "$TAP_DIR" push -q
